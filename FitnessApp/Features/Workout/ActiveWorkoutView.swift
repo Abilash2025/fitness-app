@@ -48,9 +48,11 @@ struct ActiveWorkoutView: View {
         .safeAreaInset(edge: .bottom) { RestBanner() }
         .sheet(isPresented: $showPicker) { ExercisePickerSheet(workout: workout, context: context) }
         .confirmationDialog("Finish this workout?", isPresented: $showFinishOptions, titleVisibility: .visible) {
-            Button("Finish and save") {
-                rest.stop()
-                summary = WorkoutService.finish(workout, context: context)
+            if WorkoutService.hasLoggedSets(workout) {
+                Button("Finish and save") {
+                    rest.stop()
+                    summary = WorkoutService.finish(workout, context: context)
+                }
             }
             Button("Discard workout", role: .destructive) {
                 rest.stop()
@@ -60,7 +62,9 @@ struct ActiveWorkoutView: View {
             }
             Button("Keep going", role: .cancel) {}
         } message: {
-            Text("Sets you didn't tick are not saved.")
+            Text(WorkoutService.hasLoggedSets(workout)
+                 ? "Sets you didn't tick are not saved."
+                 : "Nothing is logged yet, so this workout can't be saved. You can discard it or keep going.")
         }
     }
 
