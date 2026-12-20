@@ -7,6 +7,18 @@ struct WorkoutHomeView: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: Spacing.l) {
                     Text("Workout").font(AppFont.title).foregroundStyle(AppColor.textPrimary)
+                    NavigationLink { RoutineListView() } label: {
+                        HStack {
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text("Routines").font(AppFont.heading).foregroundStyle(AppColor.textPrimary)
+                                Text("Build and edit your workout templates").font(AppFont.caption).foregroundStyle(AppColor.textSecondary)
+                            }
+                            Spacer()
+                            Image(systemName: "chevron.right").foregroundStyle(AppColor.textTertiary)
+                        }
+                        .card()
+                    }
+                    .buttonStyle(.plain)
                     NavigationLink { ExerciseLibraryView() } label: {
                         HStack {
                             VStack(alignment: .leading, spacing: 2) {
@@ -19,7 +31,7 @@ struct WorkoutHomeView: View {
                         .card()
                     }
                     .buttonStyle(.plain)
-                    Text("Routines and workout logging arrive in the next milestones.")
+                    Text("Starting and logging a workout arrives in the next milestone.")
                         .font(AppFont.caption).foregroundStyle(AppColor.textTertiary)
                 }
                 .padding(Spacing.l)
