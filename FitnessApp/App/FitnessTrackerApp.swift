@@ -16,7 +16,7 @@ struct FitnessTrackerApp: App {
 
     var body: some Scene {
         WindowGroup {
-            RootTabView()
+            RootView()
                 .preferredColorScheme(.dark)
                 .tint(AppColor.accentPrimary)
         }

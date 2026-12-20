@@ -102,3 +102,23 @@ struct PlaceholderScreen: View {
         .appBackground()
     }
 }
+
+/// Label above a text field with the app's input styling.
+struct LabeledField: View {
+    let label: String
+    let placeholder: String
+    @Binding var text: String
+    var keyboard: UIKeyboardType = .decimalPad
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: Spacing.xs) {
+            Text(label).font(AppFont.caption).foregroundStyle(AppColor.textSecondary)
+            TextField(placeholder, text: $text)
+                .keyboardType(keyboard)
+                .font(.system(size: 17))
+                .foregroundStyle(AppColor.textPrimary)
+                .padding(Spacing.m)
+                .background(AppColor.surfaceRaised, in: RoundedRectangle(cornerRadius: Radius.input, style: .continuous))
+        }
+    }
+}
