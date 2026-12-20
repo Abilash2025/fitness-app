@@ -20,18 +20,18 @@ enum ProfileService {
               let w = ProfileValidation.number(weightKg) else { return problems }
         context.insert(UserProfile(name: name.trimmingCharacters(in: .whitespacesAndNewlines), age: Int(a), heightCm: h))
         context.insert(WeightEntry(date: now, kg: w))
-        setTarget(context: context, kcal: kcal, protein: protein, carbs: carbs, fat: fat, now: now)
+        setTarget(context: context, kcal: kcal, protein: protein, carbs: carbs, fat: fat, now: now, replacingSeed: true)
         try? context.save()
         return []
     }
 
     /// Records a new target effective from the start of today, so older days keep their old target.
-    static func setTarget(context: ModelContext, kcal: Double, protein: Double, carbs: Double, fat: Double, now: Date = .now) {
+    static func setTarget(context: ModelContext, kcal: Double, protein: Double, carbs: Double, fat: Double, now: Date = .now, replacingSeed: Bool = false) {
         let start = Calendar.current.startOfDay(for: now)
         let existing = (try? context.fetch(FetchDescriptor<DailyNutritionTarget>())) ?? []
         if let sameDay = existing.first(where: { Calendar.current.isDate($0.effectiveFrom, inSameDayAs: start) }) {
             sameDay.kcal = kcal; sameDay.protein = protein; sameDay.carbs = carbs; sameDay.fat = fat
-        } else if existing.count == 1, let only = existing.first, only.effectiveFrom == .distantPast {
+        } else if replacingSeed, existing.count == 1, let only = existing.first, only.effectiveFrom == .distantPast {
             // First real target replaces the seeded default.
             only.kcal = kcal; only.protein = protein; only.carbs = carbs; only.fat = fat
         } else {

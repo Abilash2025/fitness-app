@@ -38,7 +38,7 @@ final class ProfileServiceTests: XCTestCase {
         ProfileService.setTarget(context: ctx, kcal: 2000, protein: 150, carbs: 200, fat: 60, now: lastWeek)
         ProfileService.setTarget(context: ctx, kcal: 2400, protein: 160, carbs: 260, fat: 70, now: .now)
         let targets = try ctx.fetch(FetchDescriptor<DailyNutritionTarget>())
-        XCTAssertEqual(targets.count, 2)
+        XCTAssertEqual(targets.count, 3) // seeded default + two dated changes
         XCTAssertEqual(ProfileService.currentTarget(targets, on: .now)?.kcal, 2400)
         XCTAssertEqual(ProfileService.currentTarget(targets, on: lastWeek.addingTimeInterval(3600))?.kcal, 2000)
     }
