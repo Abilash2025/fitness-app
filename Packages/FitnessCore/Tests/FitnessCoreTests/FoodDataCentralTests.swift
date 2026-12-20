@@ -39,11 +39,29 @@ final class FoodDataCentralTests: XCTestCase {
         let url = try XCTUnwrap(FoodDataCentral.searchURL(query: "greek yogurt & oats", apiKey: " abc "))
         let c = URLComponents(url: url, resolvingAgainstBaseURL: false)
         XCTAssertEqual(c?.host, "api.nal.usda.gov")
+        XCTAssertEqual(c?.path, "/fdc/v1/foods/search")
+        XCTAssertEqual(c?.queryItems?.map(\.name), ["api_key", "query"])
         XCTAssertEqual(c?.queryItems?.first { $0.name == "query" }?.value, "greek yogurt & oats")
         XCTAssertEqual(c?.queryItems?.first { $0.name == "api_key" }?.value, "abc")
-        XCTAssertEqual(try XCTUnwrap(URLComponents(url: XCTUnwrap(FoodDataCentral.searchURL(query: "x", apiKey: "")), resolvingAgainstBaseURL: false)?
-            .queryItems?.first { $0.name == "api_key" }?.value), "DEMO_KEY")
         XCTAssertNil(FoodDataCentral.searchURL(query: "  ", apiKey: "k"))
+    }
+
+    func testKeyCleaning() {
+        XCTAssertEqual(FoodDataCentral.cleanKey(""), "DEMO_KEY")
+        XCTAssertEqual(FoodDataCentral.cleanKey("  abc123\n"), "abc123")
+        XCTAssertEqual(FoodDataCentral.cleanKey("\u{201C}abc123\u{201D}"), "abc123")
+        XCTAssertEqual(FoodDataCentral.cleanKey("abc 123"), "abc123", "inner spaces from a wrapped paste")
+        XCTAssertEqual(FoodDataCentral.cleanKey("\"abc123\""), "abc123")
+    }
+
+    func testErrorBodies() {
+        let invalid = Data(#"{"error":{"code":"API_KEY_INVALID","message":"An invalid api_key was supplied."}}"#.utf8)
+        XCTAssertEqual(FoodDataCentral.errorInfo(invalid), .init(code: "API_KEY_INVALID", message: "An invalid api_key was supplied."))
+        XCTAssertTrue(FoodDataCentral.errorInfo(invalid).isKeyProblem)
+        let bad = Data(#"{"error":"Bad Request","message":"Invalid request. Please try again."}"#.utf8)
+        XCTAssertEqual(FoodDataCentral.errorInfo(bad), .init(code: nil, message: "Invalid request. Please try again."))
+        XCTAssertFalse(FoodDataCentral.errorInfo(bad).isKeyProblem)
+        XCTAssertEqual(FoodDataCentral.errorInfo(Data("oops".utf8)), .init(code: nil, message: nil))
     }
 
     func testAvailableUnits() {

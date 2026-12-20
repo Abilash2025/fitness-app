@@ -4,30 +4,34 @@ import FitnessCore
 
 enum FDCClient {
     enum Failure: LocalizedError {
-        case badQuery, rateLimited, badKey, server(Int), offline
+        case badQuery, rateLimited, badKey(String?), server(Int, String?), offline, unreadable
         var errorDescription: String? {
             switch self {
             case .badQuery: return "Type something to search for."
-            case .rateLimited: return "USDA's free limit was reached. Try later, or add your own free key in Profile > Settings."
-            case .badKey: return "USDA rejected the API key. Check it in Profile > Settings."
-            case .server(let c): return "USDA returned an error (\(c))."
+            case .rateLimited: return "USDA's request limit was reached. Try again in a while, or add your own free key in Profile > Settings."
+            case .badKey(let m): return "USDA says the API key is not valid\(m.map { ": \($0)" } ?? ""). Check it in Profile > Settings."
+            case .server(let c, let m):
+                return "USDA returned error \(c)\(m.map { ": \($0)" } ?? ""). This is not about your key. Try again later."
             case .offline: return "Couldn't reach USDA. Check your internet connection."
+            case .unreadable: return "USDA sent a reply this app couldn't read."
             }
         }
     }
 
     static func search(_ query: String, apiKey: String) async throws -> [FDCFood] {
         guard let url = FoodDataCentral.searchURL(query: query, apiKey: apiKey) else { throw Failure.badQuery }
+        var request = URLRequest(url: url)
+        request.setValue("application/json", forHTTPHeaderField: "Accept")
+        request.timeoutInterval = 20
         let data: Data, response: URLResponse
-        do { (data, response) = try await URLSession.shared.data(from: url) } catch { throw Failure.offline }
+        do { (data, response) = try await URLSession.shared.data(for: request) } catch { throw Failure.offline }
         if let http = response as? HTTPURLResponse, http.statusCode != 200 {
-            switch http.statusCode {
-            case 429: throw Failure.rateLimited
-            case 400, 401, 403: throw Failure.badKey
-            default: throw Failure.server(http.statusCode)
-            }
+            let info = FoodDataCentral.errorInfo(data)
+            if http.statusCode == 429 { throw Failure.rateLimited }
+            if info.isKeyProblem { throw Failure.badKey(info.message) }
+            throw Failure.server(http.statusCode, info.message)
         }
-        return try FoodDataCentral.parseSearch(data)
+        do { return Array(try FoodDataCentral.parseSearch(data).prefix(40)) } catch { throw Failure.unreadable }
     }
 }
 

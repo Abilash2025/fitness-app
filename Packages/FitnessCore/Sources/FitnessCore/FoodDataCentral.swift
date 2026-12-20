@@ -17,18 +17,42 @@ public struct FDCFood: Equatable, Sendable {
 public enum FoodDataCentral {
     public static let demoKey = "DEMO_KEY"
 
-    public static func searchURL(query: String, apiKey: String, pageSize: Int = 25) -> URL? {
+    /// The documented form: `api_key` and `query` only. Results are trimmed by the caller.
+    public static func searchURL(query: String, apiKey: String) -> URL? {
         let q = query.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !q.isEmpty else { return nil }
         var c = URLComponents(string: "https://api.nal.usda.gov/fdc/v1/foods/search")
-        let key = apiKey.trimmingCharacters(in: .whitespacesAndNewlines)
         c?.queryItems = [
+            URLQueryItem(name: "api_key", value: cleanKey(apiKey)),
             URLQueryItem(name: "query", value: q),
-            URLQueryItem(name: "pageSize", value: String(min(max(pageSize, 1), 50))),
-            URLQueryItem(name: "dataType", value: "Foundation,SR Legacy,Branded"),
-            URLQueryItem(name: "api_key", value: key.isEmpty ? demoKey : key),
         ]
         return c?.url
+    }
+
+    /// Removes whitespace, line breaks and surrounding quotes that sneak in when a key is pasted.
+    public static func cleanKey(_ raw: String) -> String {
+        let t = raw.components(separatedBy: .whitespacesAndNewlines).joined()
+            .trimmingCharacters(in: CharacterSet(charactersIn: "\"'`“”‘’"))
+        return t.isEmpty ? demoKey : t
+    }
+
+    public struct ErrorInfo: Equatable, Sendable {
+        public var code: String?
+        public var message: String?
+        public var isKeyProblem: Bool {
+            guard let c = code else { return false }
+            return c.hasPrefix("API_KEY")
+        }
+    }
+
+    /// Reads the error body from either shape USDA uses:
+    /// `{"error":{"code":"API_KEY_INVALID","message":"..."}}` or `{"error":"Bad Request","message":"..."}`.
+    public static func errorInfo(_ data: Data) -> ErrorInfo {
+        guard let obj = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else { return ErrorInfo() }
+        if let nested = obj["error"] as? [String: Any] {
+            return ErrorInfo(code: nested["code"] as? String, message: nested["message"] as? String)
+        }
+        return ErrorInfo(code: nil, message: (obj["message"] as? String) ?? (obj["error"] as? String))
     }
 
     private struct Response: Decodable { var foods: [Item]? }
