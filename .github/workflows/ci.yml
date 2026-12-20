@@ -14,12 +14,15 @@ jobs:
       - name: TEMP probe USDA API request format
         run: |
           B="https://api.nal.usda.gov/fdc/v1/foods/search"
-          probe() { echo "== $1"; curl -s -m 20 -w "\nHTTP %{http_code}\n" -H "X-Api-Key: DEMO_KEY" "$2" | cut -c1-260 | tail -4; }
-          probe "current url (key in query, dataType filter)" "$B?query=chicken&pageSize=2&dataType=Foundation,SR%20Legacy,Branded&api_key=DEMO_KEY"
-          probe "no dataType, key in query" "$B?query=chicken&pageSize=2&api_key=DEMO_KEY"
-          probe "no dataType, key header only" "$B?query=chicken&pageSize=2"
-          probe "bad key" "$B?query=chicken&pageSize=2&api_key=not-a-real-key"
-          echo "== bad key via header"; curl -s -m 20 -w "\nHTTP %{http_code}\n" -H "X-Api-Key: not-a-real-key" "$B?query=chicken" | cut -c1-300
+          p() { echo "== $1"; shift; curl -s -m 20 -w "\nHTTP %{http_code}\n" "$@" | cut -c1-200 | tail -3; }
+          p "query only + key in URL" "$B?query=chicken&api_key=DEMO_KEY"
+          p "query + pageSize=5 + key in URL" "$B?query=chicken&pageSize=5&api_key=DEMO_KEY"
+          p "query + header key only" -H "X-Api-Key: DEMO_KEY" "$B?query=chicken"
+          p "dataType=Foundation only" "$B?query=chicken&dataType=Foundation&api_key=DEMO_KEY"
+          p "dataType=Foundation,SR%20Legacy" "$B?query=chicken&dataType=Foundation,SR%20Legacy&api_key=DEMO_KEY"
+          p "dataType=Foundation,Branded" "$B?query=chicken&dataType=Foundation,Branded&api_key=DEMO_KEY"
+          p "pageSize=25" "$B?query=chicken&pageSize=25&api_key=DEMO_KEY"
+          p "bad key in URL" "$B?query=chicken&api_key=not-a-real-key"
       - name: swift test
         working-directory: Packages/FitnessCore
         run: swift test
