@@ -14,7 +14,7 @@ struct RootTabView: View {
                 .tabItem { Label("Workout", systemImage: "dumbbell") }
             NutritionView().miniWorkoutBar()
                 .tabItem { Label("Nutrition", systemImage: "fork.knife") }
-            PlaceholderScreen(title: "Progress", milestone: "Arrives in Milestone 8").miniWorkoutBar()
+            ProgressTabView().miniWorkoutBar()
                 .tabItem { Label("Progress", systemImage: "chart.line.uptrend.xyaxis") }
             ProfileView().miniWorkoutBar()
                 .tabItem { Label("Profile", systemImage: "person") }
