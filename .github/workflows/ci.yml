@@ -1,0 +1,56 @@
+name: CI
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  core-tests:
+    name: Domain package tests
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+      - name: swift test
+        working-directory: Packages/FitnessCore
+        run: swift test
+
+  app:
+    name: Build, test app, package unsigned IPA
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install XcodeGen
+        run: brew install xcodegen
+      - name: Generate Xcode project
+        run: xcodegen generate
+      - name: Pick a simulator
+        id: sim
+        run: |
+          NAME=$(xcrun simctl list devices available | grep -E "iPhone" | head -1 | sed -E 's/^ *(.*) \([0-9A-F-]{36}\).*/\1/')
+          echo "Using simulator: $NAME"
+          echo "name=$NAME" >> "$GITHUB_OUTPUT"
+      - name: Test app
+        run: |
+          set -o pipefail
+          xcodebuild test -project FitnessApp.xcodeproj -scheme FitnessApp \
+            -destination "platform=iOS Simulator,name=${{ steps.sim.outputs.name }}" \
+            CODE_SIGNING_ALLOWED=NO | tee build.log | tail -n 80
+      - name: Build unsigned IPA for sideloading
+        run: |
+          set -o pipefail
+          xcodebuild archive -project FitnessApp.xcodeproj -scheme FitnessApp \
+            -destination "generic/platform=iOS" -archivePath build/FitnessApp.xcarchive \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" | tail -n 20
+          mkdir -p build/ipa/Payload
+          cp -R build/FitnessApp.xcarchive/Products/Applications/FitnessApp.app build/ipa/Payload/
+          (cd build/ipa && zip -qry ../FitnessApp.ipa Payload)
+      - uses: actions/upload-artifact@v4
+        with:
+          name: FitnessApp-unsigned-ipa
+          path: build/FitnessApp.ipa
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: build-log
+          path: build.log

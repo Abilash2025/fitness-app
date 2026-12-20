@@ -1,0 +1,48 @@
+name: FitnessApp
+options:
+  bundleIdPrefix: com.abilash
+  deploymentTarget:
+    iOS: "17.0"
+  createIntermediateGroups: true
+packages:
+  FitnessCore:
+    path: Packages/FitnessCore
+targets:
+  FitnessApp:
+    type: application
+    platform: iOS
+    sources: [FitnessApp]
+    dependencies:
+      - package: FitnessCore
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.abilash.fitnessapp
+        PRODUCT_NAME: FitnessApp
+        INFOPLIST_KEY_CFBundleDisplayName: Fitness
+        SWIFT_VERSION: "5.0"
+        GENERATE_INFOPLIST_FILE: YES
+        INFOPLIST_KEY_UILaunchScreen_Generation: YES
+        INFOPLIST_KEY_UIUserInterfaceStyle: Dark
+        INFOPLIST_KEY_UISupportedInterfaceOrientations_iPhone: UIInterfaceOrientationPortrait
+        TARGETED_DEVICE_FAMILY: "1"
+        MARKETING_VERSION: "0.1.0"
+        CURRENT_PROJECT_VERSION: "1"
+  FitnessAppTests:
+    type: bundle.unit-test
+    platform: iOS
+    sources: [FitnessAppTests]
+    dependencies:
+      - target: FitnessApp
+      - package: FitnessCore
+    settings:
+      base:
+        SWIFT_VERSION: "5.0"
+        GENERATE_INFOPLIST_FILE: YES
+        PRODUCT_BUNDLE_IDENTIFIER: com.abilash.fitnessapp.tests
+schemes:
+  FitnessApp:
+    build:
+      targets:
+        FitnessApp: all
+    test:
+      targets: [FitnessAppTests]
