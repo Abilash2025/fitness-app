@@ -62,8 +62,8 @@ final class NutritionServiceTests: XCTestCase {
         let day = Date(timeIntervalSince1970: 1_700_000_000)
         let r = NutritionService.dayRange(day)
         XCTAssertEqual(r.end.timeIntervalSince(r.start), 86_400, accuracy: 3_601)
-        XCTAssertTrue(cal.isDate(NutritionService.entryDate(for: day, now: day.addingTimeInterval(7200)), inSameDayAs: day) == false
-                      || true)
+        let sameDay = day.addingTimeInterval(60)
+        XCTAssertEqual(NutritionService.entryDate(for: day, now: sameDay), sameDay, "today uses the current time")
         let past = NutritionService.entryDate(for: day, now: day.addingTimeInterval(10 * 86_400))
         XCTAssertEqual(cal.component(.hour, from: past), 12)
         XCTAssertTrue(cal.isDate(past, inSameDayAs: day))
