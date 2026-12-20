@@ -62,12 +62,12 @@ final class WorkoutServiceTests: XCTestCase {
         let sets = second.sortedExercises[0].sortedSets
         XCTAssertEqual(sets.map(\.previousWeight), [60, 60, 60])
         XCTAssertEqual(sets.map(\.previousReps), [8, 8, 8])
-        // 8 reps is inside the range, so the suggestion is the same weight and one more rep
+        // The routine asked for 10 reps and only 8 were done, so the engine repeats the target.
         XCTAssertEqual(sets.map(\.targetWeight), [60, 60, 60])
-        XCTAssertEqual(sets.map(\.targetReps), [9, 9, 9])
+        XCTAssertEqual(sets.map(\.targetReps), [10, 10, 10])
         // empty fields fall back to the target
         XCTAssertNil(WorkoutService.complete(sets[0], weightText: "", repsText: "", context: ctx))
-        XCTAssertEqual(sets[0].weight, 60); XCTAssertEqual(sets[0].reps, 9)
+        XCTAssertEqual(sets[0].weight, 60); XCTAssertEqual(sets[0].reps, 10)
     }
 
     func testFinishDropsUntickedSetsAndSummarises() {
