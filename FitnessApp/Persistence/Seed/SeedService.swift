@@ -7,7 +7,10 @@ enum SeedService {
     @discardableResult
     static func seedIfNeeded(context: ModelContext) -> Bool {
         let existing = (try? context.fetch(FetchDescriptor<AppSettings>())) ?? []
-        if let settings = existing.first, settings.didSeed { return false }
+        if let settings = existing.first, settings.didSeed {
+            topUpExercises(context: context)
+            return false
+        }
 
         let settings = existing.first ?? AppSettings()
         if existing.isEmpty { context.insert(settings) }
@@ -36,5 +39,18 @@ enum SeedService {
         settings.didSeed = true
         try? context.save()
         return true
+    }
+
+    /// Adds bundled exercises missing from an existing library, matched by name.
+    /// Bundled exercises cannot be deleted in the app, so this never brings back something removed on purpose.
+    static func topUpExercises(context: ModelContext) {
+        let names = Set(((try? context.fetch(FetchDescriptor<Exercise>())) ?? []).map(\.name))
+        var added = false
+        for e in ExerciseSeed.all where !names.contains(e.name) {
+            context.insert(Exercise(name: e.name, primary: e.primary, secondary: e.secondary,
+                                    equipment: e.equipment, isLowerBody: e.lower))
+            added = true
+        }
+        if added { try? context.save() }
     }
 }

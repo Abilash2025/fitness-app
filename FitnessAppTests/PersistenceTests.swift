@@ -134,4 +134,22 @@ final class PersistenceTests: XCTestCase {
         try ctx.save()
         XCTAssertEqual(try total(), Nutrition(kcal: 250, protein: 10))
     }
+
+    func testTopUpAddsOnlyMissingExercises() throws {
+        let ctx = try makeContext()
+        SeedService.seedIfNeeded(context: ctx)
+        let all = try ctx.fetch(FetchDescriptor<Exercise>())
+        let victim = try XCTUnwrap(all.first { $0.name == "Pec Deck" })
+        ctx.delete(victim)
+        ctx.insert(Exercise(name: "My Custom Move", primary: [.chest], isCustom: true))
+        try ctx.save()
+        SeedService.seedIfNeeded(context: ctx)   // second launch tops up
+        let names = try ctx.fetch(FetchDescriptor<Exercise>()).map(\.name)
+        XCTAssertEqual(names.filter { $0 == "Pec Deck" }.count, 1)
+        XCTAssertEqual(names.count, ExerciseSeed.all.count + 1)
+    }
+
+    func testLibraryHasAboutAHundredExercises() {
+        XCTAssertGreaterThanOrEqual(ExerciseSeed.all.count, 95)
+    }
 }
