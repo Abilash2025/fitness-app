@@ -1,0 +1,138 @@
+import XCTest
+import SwiftData
+import FitnessCore
+@testable import FitnessApp
+
+@MainActor
+final class WorkoutServiceTests: XCTestCase {
+    var ctx: ModelContext!
+    override func setUp() async throws { ctx = ModelContext(try AppSchema.makeContainer(inMemory: true)) }
+
+    func makeRoutine() -> (WorkoutRoutine, Exercise) {
+        let e = Exercise(name: "Bench", primary: [.chest]); ctx.insert(e)
+        let r = RoutineService.create(context: ctx, name: "Push")
+        RoutineService.addExercise(r, exercise: e, context: ctx)
+        return (r, e)
+    }
+
+    func logAll(_ w: Workout, weight: String, reps: String) {
+        for we in w.exercises { for s in we.sortedSets { XCTAssertNil(WorkoutService.complete(s, weightText: weight, repsText: reps, context: ctx)) } }
+    }
+
+    func testStartCopiesRoutine() {
+        let (r, _) = makeRoutine()
+        let w = WorkoutService.start(context: ctx, routine: r)
+        XCTAssertEqual(w.name, "Push")
+        XCTAssertEqual(w.sortedExercises.count, 1)
+        XCTAssertEqual(w.sortedExercises[0].sortedSets.map(\.targetReps), [10, 10, 10])
+        XCTAssertEqual(w.status, .inProgress)
+    }
+
+    func testOnlyOneWorkoutInProgress() {
+        let (r, _) = makeRoutine()
+        let a = WorkoutService.start(context: ctx, routine: r)
+        let b = WorkoutService.start(context: ctx, routine: nil)
+        XCTAssertTrue(a === b)
+        XCTAssertEqual(try ctx.fetchCount(FetchDescriptor<Workout>()), 1)
+    }
+
+    func testValidationAndFallbacks() {
+        let w = WorkoutService.start(context: ctx, routine: nil)
+        let e = Exercise(name: "Row", primary: [.lats]); ctx.insert(e)
+        let we = WorkoutService.addExercise(w, exercise: e, context: ctx)
+        let s = we.sortedSets[0]
+        XCTAssertNotNil(WorkoutService.complete(s, weightText: "", repsText: "", context: ctx), "nothing to fall back on")
+        XCTAssertNotNil(WorkoutService.complete(s, weightText: "501", repsText: "5", context: ctx))
+        XCTAssertNotNil(WorkoutService.complete(s, weightText: "50", repsText: "101", context: ctx))
+        XCTAssertNotNil(WorkoutService.complete(s, weightText: "50", repsText: "0", context: ctx))
+        XCTAssertNotNil(WorkoutService.complete(s, weightText: "50", repsText: "5.5", context: ctx))
+        XCTAssertFalse(s.isCompleted)
+        XCTAssertNil(WorkoutService.complete(s, weightText: "52,5", repsText: "8", context: ctx))
+        XCTAssertEqual(s.weight, 52.5); XCTAssertEqual(s.reps, 8); XCTAssertTrue(s.isCompleted)
+        WorkoutService.uncomplete(s, context: ctx)
+        XCTAssertFalse(s.isCompleted)
+    }
+
+    func testPreviousValuesComeFromLastCompletedWorkout() {
+        let (r, _) = makeRoutine()
+        let first = WorkoutService.start(context: ctx, routine: r)
+        logAll(first, weight: "60", reps: "8")
+        _ = WorkoutService.finish(first, context: ctx)
+        let second = WorkoutService.start(context: ctx, routine: r)
+        let sets = second.sortedExercises[0].sortedSets
+        XCTAssertEqual(sets.map(\.previousWeight), [60, 60, 60])
+        XCTAssertEqual(sets.map(\.previousReps), [8, 8, 8])
+        // empty fields fall back to the target reps and previous weight
+        XCTAssertNil(WorkoutService.complete(sets[0], weightText: "", repsText: "", context: ctx))
+        XCTAssertEqual(sets[0].weight, 60); XCTAssertEqual(sets[0].reps, 10)
+    }
+
+    func testFinishDropsUntickedSetsAndSummarises() {
+        let (r, _) = makeRoutine()
+        let w = WorkoutService.start(context: ctx, routine: r)
+        let sets = w.sortedExercises[0].sortedSets
+        XCTAssertNil(WorkoutService.complete(sets[0], weightText: "100", repsText: "5", context: ctx))
+        XCTAssertNil(WorkoutService.complete(sets[1], weightText: "100", repsText: "4", context: ctx))
+        let sum = WorkoutService.finish(w, context: ctx, now: w.startedAt.addingTimeInterval(1800))
+        XCTAssertEqual(w.status, .completed)
+        XCTAssertEqual(w.sortedExercises[0].sets.count, 2)
+        XCTAssertEqual(try ctx.fetchCount(FetchDescriptor<WorkoutSet>()), 2)
+        XCTAssertEqual(sum.setCount, 2)
+        XCTAssertEqual(sum.volume, 900)
+        XCTAssertEqual(sum.duration, 1800, accuracy: 0.5)
+        XCTAssertTrue(sum.records.isEmpty, "first session is a baseline, not a record")
+    }
+
+    func testEmptyExercisesAreDroppedOnFinish() {
+        let (r, _) = makeRoutine()
+        let w = WorkoutService.start(context: ctx, routine: r)
+        _ = WorkoutService.finish(w, context: ctx)
+        XCTAssertTrue(w.exercises.isEmpty)
+        XCTAssertEqual(try ctx.fetchCount(FetchDescriptor<WorkoutExercise>()), 0)
+    }
+
+    func testRecordDetectedAgainstHistory() {
+        let (r, _) = makeRoutine()
+        let a = WorkoutService.start(context: ctx, routine: r)
+        logAll(a, weight: "100", reps: "5")
+        _ = WorkoutService.finish(a, context: ctx, now: a.startedAt.addingTimeInterval(600))
+        let b = WorkoutService.start(context: ctx, routine: r, now: a.startedAt.addingTimeInterval(86_400))
+        XCTAssertNil(WorkoutService.complete(b.sortedExercises[0].sortedSets[0], weightText: "105", repsText: "5", context: ctx))
+        let sum = WorkoutService.finish(b, context: ctx, now: b.startedAt.addingTimeInterval(600))
+        XCTAssertEqual(sum.records, [.init(exerciseName: "Bench", weight: 105, reps: 5)])
+    }
+
+    func testDiscardRemovesEverything() {
+        let (r, _) = makeRoutine()
+        let w = WorkoutService.start(context: ctx, routine: r)
+        WorkoutService.discard(w, context: ctx)
+        XCTAssertEqual(try ctx.fetchCount(FetchDescriptor<Workout>()), 0)
+        XCTAssertEqual(try ctx.fetchCount(FetchDescriptor<WorkoutSet>()), 0)
+        XCTAssertNil(WorkoutService.inProgress(context: ctx))
+    }
+
+    func testHistorySurvivesRoutineAndExerciseDeletion() throws {
+        let (r, e) = makeRoutine()
+        let w = WorkoutService.start(context: ctx, routine: r)
+        logAll(w, weight: "40", reps: "10")
+        _ = WorkoutService.finish(w, context: ctx)
+        RoutineService.delete(r, context: ctx)
+        ctx.delete(e); try ctx.save()
+        let done = WorkoutService.completed(context: ctx)
+        XCTAssertEqual(done.count, 1)
+        XCTAssertEqual(done[0].sortedExercises[0].exerciseName, "Bench")
+        XCTAssertEqual(done[0].sortedExercises[0].sortedSets.count, 3)
+    }
+
+    func testAddExerciseOnceAndAddSet() {
+        let w = WorkoutService.start(context: ctx, routine: nil)
+        let e = Exercise(name: "Curl", primary: [.biceps]); ctx.insert(e)
+        let a = WorkoutService.addExercise(w, exercise: e, context: ctx)
+        let b = WorkoutService.addExercise(w, exercise: e, context: ctx)
+        XCTAssertTrue(a === b)
+        WorkoutService.addSet(a, context: ctx)
+        XCTAssertEqual(a.sortedSets.map(\.order), [0, 1, 2, 3])
+        WorkoutService.removeExercise(w, exercise: e, context: ctx)
+        XCTAssertTrue(w.exercises.isEmpty)
+    }
+}

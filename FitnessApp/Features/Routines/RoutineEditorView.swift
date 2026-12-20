@@ -51,7 +51,7 @@ struct RoutineEditorView: View {
         .appBackground()
         .navigationTitle(routine.name.isEmpty ? "Routine" : routine.name)
         .navigationBarTitleDisplayMode(.inline)
-        .sheet(isPresented: $showPicker) { ExercisePickerSheet(routine: routine) }
+        .sheet(isPresented: $showPicker) { ExercisePickerSheet(routine: routine, context: context) }
     }
 }
 
@@ -75,12 +75,27 @@ private struct SetRow: View {
     }
 }
 
+/// Searchable exercise list with a + / - toggle per row. Used for routines and for active workouts.
 struct ExercisePickerSheet: View {
-    @Environment(\.modelContext) private var context
     @Environment(\.dismiss) private var dismiss
     @Query(sort: \Exercise.name) private var exercises: [Exercise]
-    let routine: WorkoutRoutine
+    let isAdded: (Exercise) -> Bool
+    let add: (Exercise) -> Void
+    let remove: (Exercise) -> Void
     @State private var query = ""
+    @State private var refresh = 0   // forces rows to re-evaluate isAdded after a tap
+
+    init(routine: WorkoutRoutine, context: ModelContext) {
+        isAdded = { e in routine.exercises.contains { $0.exerciseID == e.id } }
+        add = { e in RoutineService.addExercise(routine, exercise: e, context: context) }
+        remove = { e in RoutineService.removeExercise(routine, exercise: e, context: context) }
+    }
+
+    init(workout: Workout, context: ModelContext) {
+        isAdded = { e in workout.exercises.contains { $0.exerciseID == e.id } }
+        add = { e in WorkoutService.addExercise(workout, exercise: e, context: context) }
+        remove = { e in WorkoutService.removeExercise(workout, exercise: e, context: context) }
+    }
 
     private var filtered: [Exercise] {
         exercises.filter {
@@ -88,7 +103,6 @@ struct ExercisePickerSheet: View {
                                    equipment: $0.equipment, query: query, muscle: nil, equipmentFilter: nil)
         }
     }
-    private var addedIDs: Set<UUID> { Set(routine.exercises.map(\.exerciseID)) }
 
     var body: some View {
         NavigationStack {
@@ -100,20 +114,21 @@ struct ExercisePickerSheet: View {
                             .font(AppFont.caption).foregroundStyle(AppColor.textSecondary)
                     }
                     Spacer()
-                    if addedIDs.contains(e.id) {
-                        Button { RoutineService.removeExercise(routine, exercise: e, context: context) } label: {
+                    if isAdded(e) {
+                        Button { remove(e); refresh += 1 } label: {
                             Image(systemName: "minus.circle.fill").font(.system(size: 26)).foregroundStyle(AppColor.danger)
                         }
                         .buttonStyle(.borderless)
                         .accessibilityLabel("Remove \(e.name)")
                     } else {
-                        Button { RoutineService.addExercise(routine, exercise: e, context: context) } label: {
+                        Button { add(e); refresh += 1 } label: {
                             Image(systemName: "plus.circle.fill").font(.system(size: 26)).foregroundStyle(AppColor.accentPrimary)
                         }
                         .buttonStyle(.borderless)
                         .accessibilityLabel("Add \(e.name)")
                     }
                 }
+                .id("\(e.id)-\(refresh)")
                 .listRowBackground(AppColor.surface)
             }
             .scrollContentBackground(.hidden)
