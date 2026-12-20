@@ -200,4 +200,49 @@ final class WorkoutServiceTests: XCTestCase {
         let e = Exercise(name: "New", primary: [.chest]); ctx.insert(e)
         XCTAssertNotNil(WorkoutService.addWarmups(WorkoutService.addExercise(w, exercise: e, context: ctx), context: ctx))
     }
+
+    // MARK: Summary lines and editing finished workouts
+
+    func testSummaryListsExercisesAndSets() {
+        let (r, _) = makeRoutine()
+        let w = WorkoutService.start(context: ctx, routine: r)
+        let sets = w.sortedExercises[0].sortedSets
+        sets[0].type = .warmup
+        XCTAssertNil(WorkoutService.complete(sets[0], weightText: "20", repsText: "10", context: ctx))
+        XCTAssertNil(WorkoutService.complete(sets[1], weightText: "60", repsText: "8", context: ctx))
+        XCTAssertNil(WorkoutService.complete(sets[2], weightText: "60", repsText: "7", context: ctx))
+        let sum = WorkoutService.finish(w, context: ctx)
+        XCTAssertEqual(sum.exercises, [.init(name: "Bench", sets: [
+            .init(label: "W", weight: 20, reps: 10), .init(label: "1", weight: 60, reps: 8), .init(label: "2", weight: 60, reps: 7)])])
+    }
+
+    func testEditFinishedWorkout() throws {
+        let (r, _) = makeRoutine()
+        let w = WorkoutService.start(context: ctx, routine: r)
+        logAll(w, weight: "50", reps: "10")
+        _ = WorkoutService.finish(w, context: ctx)
+        let we = w.sortedExercises[0]
+        let s = we.sortedSets[0]
+        XCTAssertNil(WorkoutService.editFinishedSet(s, weightText: "55,5", repsText: "9", context: ctx))
+        XCTAssertEqual(s.weight, 55.5); XCTAssertEqual(s.reps, 9)
+        XCTAssertNotNil(WorkoutService.editFinishedSet(s, weightText: "", repsText: "9", context: ctx), "no silent fallback when editing")
+        XCTAssertNotNil(WorkoutService.editFinishedSet(s, weightText: "600", repsText: "9", context: ctx))
+        XCTAssertNotNil(WorkoutService.editFinishedSet(s, weightText: "50", repsText: "0", context: ctx))
+        XCTAssertEqual(s.weight, 55.5, "invalid edits change nothing")
+        let added = WorkoutService.addFinishedSet(we, context: ctx)
+        XCTAssertTrue(added.isCompleted)
+        XCTAssertEqual(we.sortedSets.map(\.order), [0, 1, 2, 3])
+        WorkoutService.removeFinishedSet(we, added, context: ctx)
+        XCTAssertEqual(we.sets.count, 3)
+        for set in we.sortedSets { WorkoutService.removeFinishedSet(we, set, context: ctx) }
+        XCTAssertTrue(w.exercises.isEmpty, "an exercise with no sets left is removed")
+    }
+
+    func testEditedHistoryFeedsNextTargets() {
+        let (r, _) = makeRoutine()
+        let a = finishedSession(r, weight: "20", reps: "10")
+        for s in a.sortedExercises[0].sortedSets { _ = WorkoutService.editFinishedSet(s, weightText: "20", repsText: "12", context: ctx) }
+        let next = WorkoutService.start(context: ctx, routine: r)
+        XCTAssertEqual(next.sortedExercises[0].sortedSets[0].targetWeight, 22.5)
+    }
 }

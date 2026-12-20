@@ -122,3 +122,46 @@ struct LabeledField: View {
         }
     }
 }
+
+
+/// Swipe left to reveal a delete button; a long swipe deletes straight away.
+/// Built by hand because rows inside a card are not in a List, so `.swipeActions` does not apply.
+struct SwipeToDelete: ViewModifier {
+    let onDelete: () -> Void
+    @State private var offset: CGFloat = 0
+    private let reveal: CGFloat = 72
+
+    func body(content: Content) -> some View {
+        ZStack(alignment: .trailing) {
+            Button(role: .destructive) { withAnimation { offset = 0 }; onDelete() } label: {
+                Image(systemName: "trash.fill").foregroundStyle(.white)
+                    .frame(width: reveal).frame(maxHeight: .infinity)
+                    .background(AppColor.danger, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+            }
+            .opacity(offset < 0 ? 1 : 0)
+            .accessibilityLabel("Delete")
+
+            content
+                .background(AppColor.surface)
+                .offset(x: offset)
+                .simultaneousGesture(
+                    DragGesture(minimumDistance: 24)
+                        .onChanged { g in
+                            guard abs(g.translation.width) > abs(g.translation.height) else { return }
+                            offset = min(0, max(g.translation.width, -reveal * 2))
+                        }
+                        .onEnded { g in
+                            guard abs(g.translation.width) > abs(g.translation.height) else { return }
+                            if g.translation.width < -reveal * 1.8 { onDelete() }
+                            withAnimation(.easeOut(duration: 0.15)) {
+                                offset = g.translation.width < -reveal / 2 ? -reveal : 0
+                            }
+                        }
+                )
+        }
+    }
+}
+
+extension View {
+    func swipeToDelete(_ onDelete: @escaping () -> Void) -> some View { modifier(SwipeToDelete(onDelete: onDelete)) }
+}

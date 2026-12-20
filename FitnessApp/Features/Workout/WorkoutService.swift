@@ -10,6 +10,10 @@ struct WorkoutSummary: Equatable {
     var setCount: Int
     var volume: Double
     var records: [Record]
+    var exercises: [ExerciseLine] = []
+
+    struct SetLine: Equatable { var label: String; var weight: Double; var reps: Int }
+    struct ExerciseLine: Equatable { var name: String; var sets: [SetLine] }
 }
 
 /// All workout-session edits. Sessions are snapshots: they copy names and values and never
@@ -191,24 +195,69 @@ enum WorkoutService {
 
     // MARK: Logging a set
 
-    /// Marks a set done. Empty fields fall back to the target, then to the previous session's values.
-    /// Returns an error message, or nil on success.
-    @discardableResult
-    static func complete(_ set: WorkoutSet, weightText: String, repsText: String, context: ModelContext, now: Date = .now) -> String? {
+    /// Reads typed weight and reps. Empty fields fall back to the target, then to the previous session's values.
+    private static func values(_ set: WorkoutSet, weightText: String, repsText: String) -> Result<(Double, Int), ValidationError> {
         let weight: Double
         if let w = ProfileValidation.number(weightText) { weight = w }
         else if weightText.trimmingCharacters(in: .whitespaces).isEmpty, let w = set.targetWeight ?? set.previousWeight { weight = w }
-        else { return "Enter a weight." }
+        else { return .failure(.init(message: "Enter a weight.")) }
         let reps: Int
         if let r = ProfileValidation.number(repsText), r == r.rounded() { reps = Int(r) }
         else if repsText.trimmingCharacters(in: .whitespaces).isEmpty, let r = set.targetReps ?? set.previousReps { reps = r }
-        else { return "Enter whole reps." }
-        guard InputLimits.isValid(weight: weight) else { return "Weight must be 0 to 500 kg." }
-        guard reps >= 1, InputLimits.isValid(reps: reps) else { return "Reps must be 1 to 100." }
-        set.weight = weight; set.reps = reps
-        set.isCompleted = true; set.completedAt = now
+        else { return .failure(.init(message: "Enter whole reps.")) }
+        guard InputLimits.isValid(weight: weight) else { return .failure(.init(message: "Weight must be 0 to 500 kg.")) }
+        guard reps >= 1, InputLimits.isValid(reps: reps) else { return .failure(.init(message: "Reps must be 1 to 100.")) }
+        return .success((weight, reps))
+    }
+
+    struct ValidationError: Error { var message: String }
+
+    /// Marks a set done. Returns an error message, or nil on success.
+    @discardableResult
+    static func complete(_ set: WorkoutSet, weightText: String, repsText: String, context: ModelContext, now: Date = .now) -> String? {
+        switch values(set, weightText: weightText, repsText: repsText) {
+        case .failure(let e): return e.message
+        case .success(let v):
+            set.weight = v.0; set.reps = v.1
+            set.isCompleted = true; set.completedAt = now
+            try? context.save()
+            return nil
+        }
+    }
+
+    // MARK: Editing a finished workout
+
+    /// Changes the numbers of an already finished set. Both fields must be valid; nothing changes otherwise.
+    @discardableResult
+    static func editFinishedSet(_ set: WorkoutSet, weightText: String, repsText: String, context: ModelContext) -> String? {
+        let w = ProfileValidation.number(weightText), r = ProfileValidation.number(repsText)
+        guard w != nil, r != nil else { return "Enter a weight and whole reps." }
+        switch values(set, weightText: weightText, repsText: repsText) {
+        case .failure(let e): return e.message
+        case .success(let v):
+            set.weight = v.0; set.reps = v.1
+            try? context.save()
+            return nil
+        }
+    }
+
+    /// Adds a finished set to a finished workout, copying the last set of that exercise.
+    @discardableResult
+    static func addFinishedSet(_ we: WorkoutExercise, context: ModelContext) -> WorkoutSet {
+        let last = we.sortedSets.last
+        let s = WorkoutSet(order: we.sets.count, type: last?.type ?? .normal)
+        s.weight = last?.weight ?? 0; s.reps = last?.reps ?? 1
+        s.isCompleted = true; s.completedAt = last?.completedAt ?? .now
+        context.insert(s)
+        we.sets.append(s)
         try? context.save()
-        return nil
+        return s
+    }
+
+    /// Removes a set from a finished workout; an exercise left with no sets is removed too.
+    static func removeFinishedSet(_ we: WorkoutExercise, _ set: WorkoutSet, context: ModelContext) {
+        removeSet(we, set, context: context)
+        if we.sets.isEmpty, let w = we.workout { removeExercise(w, we, context: context) }
     }
 
     static func uncomplete(_ set: WorkoutSet, context: ModelContext) {
@@ -253,7 +302,24 @@ enum WorkoutService {
         }
         return WorkoutSummary(name: w.name, duration: w.timer.elapsed(at: w.endedAt ?? .now),
                               exerciseCount: w.exercises.count, setCount: WorkoutMath.loggedSetCount(all),
-                              volume: WorkoutMath.volume(all), records: records)
+                              volume: WorkoutMath.volume(all), records: records, exercises: lines(w))
+    }
+
+    /// Exercises and sets as shown in the summary. Warm-ups are labelled W, other types by name.
+    static func lines(_ w: Workout) -> [WorkoutSummary.ExerciseLine] {
+        w.sortedExercises.map { we in
+            var n = 0
+            let sets = we.sortedSets.filter { $0.isCompleted }.map { s -> WorkoutSummary.SetLine in
+                let label: String
+                switch s.type {
+                case .warmup: label = "W"
+                case .normal: n += 1; label = "\(n)"
+                default: n += 1; label = "\(n) \(s.type.displayName)"
+                }
+                return .init(label: label, weight: s.weight ?? 0, reps: s.reps ?? 0)
+            }
+            return .init(name: we.exerciseName, sets: sets)
+        }
     }
 
     static func discard(_ w: Workout, context: ModelContext) {

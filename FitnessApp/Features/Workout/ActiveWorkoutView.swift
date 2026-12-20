@@ -178,6 +178,7 @@ private struct ExerciseCard: View {
                 SetRow(set: set, label: label(for: set), restSeconds: restSeconds, onDelete: {
                     WorkoutService.removeSet(workoutExercise, set, context: context)
                 })
+                .swipeToDelete { WorkoutService.removeSet(workoutExercise, set, context: context) }
             }
             Button { WorkoutService.addSet(workoutExercise, context: context) } label: {
                 Label("Add set", systemImage: "plus").font(.system(size: 14, weight: .semibold))
