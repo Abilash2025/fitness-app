@@ -1,0 +1,203 @@
+import Foundation
+import SwiftData
+import FitnessCore
+
+struct WorkoutSummary: Equatable {
+    struct Record: Equatable { var exerciseName: String; var weight: Double; var reps: Int }
+    var name: String
+    var duration: TimeInterval
+    var exerciseCount: Int
+    var setCount: Int
+    var volume: Double
+    var records: [Record]
+}
+
+/// All workout-session edits. Sessions are snapshots: they copy names and values and never
+/// point back at routines or library exercises, so later edits cannot change history.
+enum WorkoutService {
+    static let defaultSetCount = 3
+
+    // MARK: Queries
+
+    static func inProgress(context: ModelContext) -> Workout? {
+        let d = FetchDescriptor<Workout>(predicate: #Predicate { $0.statusRaw == "inProgress" },
+                                         sortBy: [SortDescriptor(\.startedAt, order: .reverse)])
+        return (try? context.fetch(d))?.first
+    }
+
+    static func completed(context: ModelContext) -> [Workout] {
+        let d = FetchDescriptor<Workout>(predicate: #Predicate { $0.statusRaw == "completed" },
+                                         sortBy: [SortDescriptor(\.startedAt, order: .reverse)])
+        return (try? context.fetch(d)) ?? []
+    }
+
+    /// Completed sessions containing the exercise, most recent first, optionally excluding one workout.
+    static func history(for exerciseID: UUID, in pool: [Workout], excluding: Workout? = nil) -> [SessionPerformance] {
+        pool.filter { $0.status == .completed && $0 !== excluding }
+            .compactMap { w -> SessionPerformance? in
+                guard let we = w.exercises.first(where: { $0.exerciseID == exerciseID }) else { return nil }
+                return SessionPerformance(date: w.startedAt, sets: we.sortedSets.map(\.performance))
+            }
+    }
+
+    // MARK: Start
+
+    /// Starts a workout from a routine (or empty). Only one workout can be in progress; it is returned if so.
+    @discardableResult
+    static func start(context: ModelContext, routine: WorkoutRoutine?, now: Date = .now) -> Workout {
+        if let existing = inProgress(context: context) { return existing }
+        let w = Workout(name: routine?.name ?? "Workout", routineID: routine?.id, startedAt: now)
+        context.insert(w)
+        let pool = completed(context: context)
+        for re in routine?.sortedExercises ?? [] {
+            let we = WorkoutExercise(order: w.exercises.count, exerciseID: re.exerciseID, exerciseName: re.exerciseName, notes: re.notes)
+            context.insert(we)
+            w.exercises.append(we)
+            for rs in re.sortedSets {
+                let s = WorkoutSet(order: we.sets.count, type: rs.type)
+                s.targetReps = rs.targetReps
+                context.insert(s)
+                we.sets.append(s)
+            }
+            refreshPrevious(we, pool: pool)
+        }
+        try? context.save()
+        return w
+    }
+
+    // MARK: Editing an active workout
+
+    @discardableResult
+    static func addExercise(_ w: Workout, exercise: Exercise, context: ModelContext) -> WorkoutExercise {
+        if let existing = w.exercises.first(where: { $0.exerciseID == exercise.id }) { return existing }
+        let we = WorkoutExercise(order: w.exercises.count, exerciseID: exercise.id, exerciseName: exercise.name)
+        context.insert(we)
+        w.exercises.append(we)
+        for i in 0..<defaultSetCount {
+            let s = WorkoutSet(order: i)
+            context.insert(s)
+            we.sets.append(s)
+        }
+        refreshPrevious(we, pool: completed(context: context))
+        try? context.save()
+        return we
+    }
+
+    static func removeExercise(_ w: Workout, exercise: Exercise, context: ModelContext) {
+        guard let we = w.exercises.first(where: { $0.exerciseID == exercise.id }) else { return }
+        removeExercise(w, we, context: context)
+    }
+
+    static func removeExercise(_ w: Workout, _ we: WorkoutExercise, context: ModelContext) {
+        w.exercises.removeAll { $0 === we }
+        context.delete(we)
+        for (n, e) in w.sortedExercises.enumerated() { e.order = n }
+        try? context.save()
+    }
+
+    static func addSet(_ we: WorkoutExercise, context: ModelContext) {
+        let last = we.sortedSets.last
+        let s = WorkoutSet(order: we.sets.count, type: last?.type ?? .normal)
+        s.targetReps = last?.targetReps
+        context.insert(s)
+        we.sets.append(s)
+        refreshPrevious(we, pool: completed(context: context))
+        try? context.save()
+    }
+
+    static func removeSet(_ we: WorkoutExercise, _ set: WorkoutSet, context: ModelContext) {
+        we.sets.removeAll { $0 === set }
+        context.delete(set)
+        for (n, s) in we.sortedSets.enumerated() { s.order = n }
+        try? context.save()
+    }
+
+    static func setType(_ set: WorkoutSet, _ type: SetType, context: ModelContext) {
+        set.type = type
+        if let we = set.workoutExercise { refreshPrevious(we, pool: completed(context: context)) }
+        try? context.save()
+    }
+
+    /// Fills the "previous" values of every unfinished set from the latest completed session.
+    static func refreshPrevious(_ we: WorkoutExercise, pool: [Workout]) {
+        let hist = history(for: we.exerciseID, in: pool, excluding: we.workout)
+        let sets = we.sortedSets
+        let prev = PreviousPerformanceResolver.previousSets(for: sets.map(\.type), history: hist)
+        for (s, p) in zip(sets, prev) where !s.isCompleted {
+            s.previousWeight = p?.weight
+            s.previousReps = p?.reps
+        }
+    }
+
+    // MARK: Logging a set
+
+    /// Marks a set done. Empty fields fall back to the target, then to the previous session's values.
+    /// Returns an error message, or nil on success.
+    @discardableResult
+    static func complete(_ set: WorkoutSet, weightText: String, repsText: String, context: ModelContext, now: Date = .now) -> String? {
+        let weight: Double
+        if let w = ProfileValidation.number(weightText) { weight = w }
+        else if weightText.trimmingCharacters(in: .whitespaces).isEmpty, let w = set.targetWeight ?? set.previousWeight { weight = w }
+        else { return "Enter a weight." }
+        let reps: Int
+        if let r = ProfileValidation.number(repsText), r == r.rounded() { reps = Int(r) }
+        else if repsText.trimmingCharacters(in: .whitespaces).isEmpty, let r = set.targetReps ?? set.previousReps { reps = r }
+        else { return "Enter whole reps." }
+        guard InputLimits.isValid(weight: weight) else { return "Weight must be 0 to 500 kg." }
+        guard reps >= 1, InputLimits.isValid(reps: reps) else { return "Reps must be 1 to 100." }
+        set.weight = weight; set.reps = reps
+        set.isCompleted = true; set.completedAt = now
+        try? context.save()
+        return nil
+    }
+
+    static func uncomplete(_ set: WorkoutSet, context: ModelContext) {
+        set.isCompleted = false; set.completedAt = nil
+        try? context.save()
+    }
+
+    // MARK: Finish and discard
+
+    /// Ends the workout. Sets that were never ticked are dropped, as are exercises left with none.
+    static func finish(_ w: Workout, context: ModelContext, now: Date = .now) -> WorkoutSummary {
+        var timer = w.timer
+        timer.finish(at: now)
+        w.timer = timer
+        w.status = .completed
+        for we in w.exercises {
+            let dropped = we.sets.filter { !$0.isCompleted }
+            we.sets.removeAll { !$0.isCompleted }
+            dropped.forEach { context.delete($0) }
+            for (n, s) in we.sortedSets.enumerated() { s.order = n }
+        }
+        let empty = w.exercises.filter { $0.sets.isEmpty }
+        w.exercises.removeAll { $0.sets.isEmpty }
+        empty.forEach { context.delete($0) }
+        for (n, e) in w.sortedExercises.enumerated() { e.order = n }
+        try? context.save()
+        return summary(w, context: context)
+    }
+
+    static func summary(_ w: Workout, context: ModelContext) -> WorkoutSummary {
+        let pool = completed(context: context)
+        let all = w.exercises.flatMap { $0.sortedSets.map(\.performance) }
+        var records: [WorkoutSummary.Record] = []
+        for we in w.sortedExercises {
+            let hist = history(for: we.exerciseID, in: pool, excluding: w)
+            if hist.isEmpty { continue }   // a first-ever session is a baseline, not a record
+            let best = we.sortedSets
+                .filter { $0.isCompleted && $0.type.isWorking && ($0.reps ?? 0) > 0 }
+                .filter { RecordsCalculator.isNewRecord(weight: $0.weight ?? 0, reps: $0.reps ?? 0, against: hist) }
+                .max { ($0.weight ?? 0) < ($1.weight ?? 0) }
+            if let best { records.append(.init(exerciseName: we.exerciseName, weight: best.weight ?? 0, reps: best.reps ?? 0)) }
+        }
+        return WorkoutSummary(name: w.name, duration: w.timer.elapsed(at: w.endedAt ?? .now),
+                              exerciseCount: w.exercises.count, setCount: WorkoutMath.loggedSetCount(all),
+                              volume: WorkoutMath.volume(all), records: records)
+    }
+
+    static func discard(_ w: Workout, context: ModelContext) {
+        context.delete(w)
+        try? context.save()
+    }
+}
