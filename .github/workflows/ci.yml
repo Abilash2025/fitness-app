@@ -11,6 +11,15 @@ jobs:
     runs-on: macos-15
     steps:
       - uses: actions/checkout@v4
+      - name: TEMP probe USDA API request format
+        run: |
+          B="https://api.nal.usda.gov/fdc/v1/foods/search"
+          probe() { echo "== $1"; curl -s -m 20 -w "\nHTTP %{http_code}\n" -H "X-Api-Key: DEMO_KEY" "$2" | cut -c1-260 | tail -4; }
+          probe "current url (key in query, dataType filter)" "$B?query=chicken&pageSize=2&dataType=Foundation,SR%20Legacy,Branded&api_key=DEMO_KEY"
+          probe "no dataType, key in query" "$B?query=chicken&pageSize=2&api_key=DEMO_KEY"
+          probe "no dataType, key header only" "$B?query=chicken&pageSize=2"
+          probe "bad key" "$B?query=chicken&pageSize=2&api_key=not-a-real-key"
+          echo "== bad key via header"; curl -s -m 20 -w "\nHTTP %{http_code}\n" -H "X-Api-Key: not-a-real-key" "$B?query=chicken" | cut -c1-300
       - name: swift test
         working-directory: Packages/FitnessCore
         run: swift test
