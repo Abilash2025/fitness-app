@@ -37,6 +37,7 @@ struct RoutineEditorView: View {
                             Button("Move down", systemImage: "arrow.down") { RoutineService.moveExercise(routine, re, by: 1, context: context) }
                             Button("Remove", systemImage: "trash", role: .destructive) { RoutineService.removeExercise(routine, re, context: context) }
                         } label: { Image(systemName: "ellipsis.circle").foregroundStyle(AppColor.textSecondary) }
+                    .accessibilityLabel("Exercise options")
                     }
                 }
                 .listRowBackground(AppColor.surface)

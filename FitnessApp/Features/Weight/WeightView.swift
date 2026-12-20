@@ -48,6 +48,7 @@ struct WeightView: View {
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {
                 Button { showAdd = true } label: { Image(systemName: "plus") }
+                    .accessibilityLabel("Add weight")
             }
         }
         .sheet(isPresented: $showAdd) { AddWeightSheet() }

@@ -9,4 +9,4 @@ Personal, local-first fitness and nutrition tracker for iPhone. SwiftUI + SwiftD
 - `project.yml`: XcodeGen spec. The `.xcodeproj` is generated, not committed (`brew install xcodegen && xcodegen generate`).
 
 ## Build without a Mac
-GitHub Actions (`.github/workflows/ci.yml`) runs the tests and produces an unsigned `FitnessApp.ipa` artifact on every push. Download it from the run's Artifacts section and sideload it with AltStore or Sideloadly using a free Apple ID (re-sign every 7 days).
+GitHub Actions (`.github/workflows/ci.yml`) runs the tests and produces an unsigned `FitnessApp.ipa` artifact on every push. Step-by-step install and the 7-day refresh are in [docs/INSTALL.md](docs/INSTALL.md).

@@ -50,6 +50,7 @@ struct RoutineListView: View {
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {
                 Button { created = RoutineService.create(context: context, name: "") } label: { Image(systemName: "plus") }
+                .accessibilityLabel("New routine")
             }
         }
         .navigationDestination(item: $created) { RoutineEditorView(routine: $0) }
