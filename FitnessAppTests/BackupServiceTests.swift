@@ -35,7 +35,7 @@ final class BackupServiceTests: XCTestCase {
 
         let b = try makeContext()
         // Pre-existing data in the destination must be replaced, not merged.
-        b.insert(WeightEntry(kg: 99)); b.insert(Exercise(name: "Old", primary: [.back]))
+        b.insert(WeightEntry(kg: 99)); b.insert(Exercise(name: "Old", primary: [.lats]))
         try b.save()
         try BackupService.restore(data, into: b)
 
