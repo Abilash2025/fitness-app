@@ -26,7 +26,8 @@ final class FoodDataCentralTests: XCTestCase {
         XCTAssertEqual(foods[1].per100g.kcal, 60, "kJ converted to kcal")
         XCTAssertEqual(foods[1].name, "Greek Yogurt")
         XCTAssertEqual(foods[1].brand, "Acme Foods")
-        XCTAssertEqual(foods[2].per100g.kcal, 10 * 4 + 20 * 4 + 5 * 9, "estimated from macros when no energy value")
+        let estimated: Double = 165   // 10 g protein x 4 + 20 g carbs x 4 + 5 g fat x 9
+        XCTAssertEqual(foods[2].per100g.kcal, estimated, "estimated from macros when no energy value")
     }
 
     func testEmptyAndBadJSON() throws {

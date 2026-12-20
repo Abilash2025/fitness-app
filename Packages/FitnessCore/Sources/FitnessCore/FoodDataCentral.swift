@@ -6,6 +6,10 @@ public struct FDCFood: Equatable, Sendable {
     public var name: String
     public var brand: String
     public var per100g: Nutrition
+
+    public init(fdcId: Int, name: String, brand: String, per100g: Nutrition) {
+        self.fdcId = fdcId; self.name = name; self.brand = brand; self.per100g = per100g
+    }
 }
 
 /// Request building and response parsing for the free USDA FoodData Central API.
