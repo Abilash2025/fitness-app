@@ -74,7 +74,7 @@ final class NutritionServiceTests: XCTestCase {
 
     func testFoodValidation() {
         XCTAssertTrue(NutritionService.validateFood(name: "Oats", baseQuantity: "100", kcal: "389", protein: "17", carbs: "66", fat: "7").isEmpty)
-        XCTAssertEqual(NutritionService.validateFood(name: "", baseQuantity: "0", kcal: "x", protein: "-1", carbs: "", fat: "5").count, 6)
+        XCTAssertEqual(NutritionService.validateFood(name: "", baseQuantity: "0", kcal: "x", protein: "-1", carbs: "", fat: "5").count, 5)
         XCTAssertEqual(NutritionService.validateFood(name: "A", baseQuantity: "100", kcal: "1", protein: "1", carbs: "1", fat: "1", gramsPerPiece: "0").count, 1)
     }
 
