@@ -130,6 +130,9 @@ private struct ExerciseCard: View {
     @Environment(\.modelContext) private var context
     @Bindable var workoutExercise: WorkoutExercise
     let restSeconds: Int
+    @Query private var settings: [AppSettings]
+    @State private var showWhy = false
+    @State private var notice: String?
 
     private func label(for set: WorkoutSet) -> String {
         if set.type == .warmup { return "W" }
@@ -141,9 +144,20 @@ private struct ExerciseCard: View {
         VStack(alignment: .leading, spacing: Spacing.m) {
             HStack {
                 Text(workoutExercise.exerciseName).font(AppFont.heading).foregroundStyle(AppColor.textPrimary)
+                if settings.first?.recommendationsEnabled ?? true {
+                    Button { showWhy = true } label: {
+                        Image(systemName: "questionmark.circle").foregroundStyle(AppColor.accentSecondary)
+                    }
+                    .accessibilityLabel("Why this target?")
+                }
                 Spacer()
                 Menu {
                     Button("Add set", systemImage: "plus") { WorkoutService.addSet(workoutExercise, context: context) }
+                    if settings.first?.warmupSuggestionsEnabled ?? true {
+                        Button("Add warm-up sets", systemImage: "flame") {
+                            notice = WorkoutService.addWarmups(workoutExercise, context: context)
+                        }
+                    }
                     if let w = workoutExercise.workout {
                         Button("Remove exercise", systemImage: "trash", role: .destructive) {
                             WorkoutService.removeExercise(w, workoutExercise, context: context)
@@ -169,8 +183,10 @@ private struct ExerciseCard: View {
                 Label("Add set", systemImage: "plus").font(.system(size: 14, weight: .semibold))
             }
             .foregroundStyle(AppColor.textSecondary)
+            if let notice { Text(notice).font(AppFont.caption).foregroundStyle(AppColor.textSecondary) }
         }
         .card()
+        .sheet(isPresented: $showWhy) { WhyTargetSheet(workoutExercise: workoutExercise) }
     }
 }
 
@@ -220,8 +236,10 @@ private struct SetRow: View {
             if set.type != .normal {
                 Text(set.type.displayName).font(.system(size: 10)).foregroundStyle(AppColor.accentEnergy)
             }
-            if let t = set.targetReps, !set.isCompleted {
-                Text("Target \(t) reps").font(.system(size: 10)).foregroundStyle(AppColor.textTertiary)
+            if !set.isCompleted, set.targetReps != nil || set.targetWeight != nil {
+                Text("Target " + [set.targetWeight.map { "\(formatNumber($0)) kg" }, set.targetReps.map { "\($0) reps" }]
+                        .compactMap { $0 }.joined(separator: " × "))
+                    .font(.system(size: 10)).foregroundStyle(AppColor.textTertiary)
             }
             if let error { Text(error).font(AppFont.caption).foregroundStyle(AppColor.danger) }
         }

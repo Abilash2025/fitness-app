@@ -62,9 +62,12 @@ final class WorkoutServiceTests: XCTestCase {
         let sets = second.sortedExercises[0].sortedSets
         XCTAssertEqual(sets.map(\.previousWeight), [60, 60, 60])
         XCTAssertEqual(sets.map(\.previousReps), [8, 8, 8])
-        // empty fields fall back to the target reps and previous weight
+        // 8 reps is inside the range, so the suggestion is the same weight and one more rep
+        XCTAssertEqual(sets.map(\.targetWeight), [60, 60, 60])
+        XCTAssertEqual(sets.map(\.targetReps), [9, 9, 9])
+        // empty fields fall back to the target
         XCTAssertNil(WorkoutService.complete(sets[0], weightText: "", repsText: "", context: ctx))
-        XCTAssertEqual(sets[0].weight, 60); XCTAssertEqual(sets[0].reps, 10)
+        XCTAssertEqual(sets[0].weight, 60); XCTAssertEqual(sets[0].reps, 9)
     }
 
     func testFinishDropsUntickedSetsAndSummarises() {
@@ -134,5 +137,67 @@ final class WorkoutServiceTests: XCTestCase {
         XCTAssertEqual(a.sortedSets.map(\.order), [0, 1, 2, 3])
         WorkoutService.removeExercise(w, exercise: e, context: ctx)
         XCTAssertTrue(w.exercises.isEmpty)
+    }
+
+    // MARK: Progression wiring
+
+    func finishedSession(_ r: WorkoutRoutine, weight: String, reps: String, at offsetDays: Double = 0) -> Workout {
+        let w = WorkoutService.start(context: ctx, routine: r, now: Date(timeIntervalSince1970: 1_000_000 + offsetDays * 86_400))
+        logAll(w, weight: weight, reps: reps)
+        _ = WorkoutService.finish(w, context: ctx, now: w.startedAt.addingTimeInterval(600))
+        return w
+    }
+
+    func testTopOfRangeIncreasesWeight() {
+        let (r, _) = makeRoutine()
+        _ = finishedSession(r, weight: "20", reps: "12")
+        let next = WorkoutService.start(context: ctx, routine: r)
+        XCTAssertEqual(next.sortedExercises[0].sortedSets.map(\.targetWeight), [22.5, 22.5, 22.5])
+        XCTAssertEqual(next.sortedExercises[0].sortedSets.first?.targetReps, 8)
+    }
+
+    func testLowerBodyUsesLowerStepAndSettingsApply() {
+        let squat = Exercise(name: "Squat", primary: [.quads], isLowerBody: true); ctx.insert(squat)
+        let r = RoutineService.create(context: ctx, name: "Legs")
+        RoutineService.addExercise(r, exercise: squat, context: ctx)
+        _ = finishedSession(r, weight: "100", reps: "12")
+        XCTAssertEqual(WorkoutService.start(context: ctx, routine: r).sortedExercises[0].sortedSets[0].targetWeight, 105)
+    }
+
+    func testSwitchingSuggestionsOffLeavesRoutineTargets() {
+        let settings = AppSettings(); settings.recommendationsEnabled = false; ctx.insert(settings)
+        let (r, _) = makeRoutine()
+        _ = finishedSession(r, weight: "20", reps: "12")
+        let next = WorkoutService.start(context: ctx, routine: r)
+        XCTAssertTrue(next.sortedExercises[0].sortedSets.allSatisfy { $0.targetWeight == nil && $0.targetReps == 10 })
+        XCTAssertNil(WorkoutService.recommendation(for: next.sortedExercises[0], context: ctx))
+    }
+
+    func testRecommendationNeverFillsActualValues() {
+        let (r, _) = makeRoutine()
+        _ = finishedSession(r, weight: "50", reps: "10")
+        let next = WorkoutService.start(context: ctx, routine: r)
+        XCTAssertTrue(next.sortedExercises[0].sortedSets.allSatisfy { $0.weight == nil && $0.reps == nil && !$0.isCompleted })
+        XCTAssertFalse(WorkoutService.recommendation(for: next.sortedExercises[0], context: ctx)!.reason.isEmpty)
+    }
+
+    func testWarmupsInsertedBeforeWorkingSets() {
+        let (r, _) = makeRoutine()
+        _ = finishedSession(r, weight: "100", reps: "12")   // next target: 102.5 or 105 depending on step
+        let next = WorkoutService.start(context: ctx, routine: r)
+        let we = next.sortedExercises[0]
+        XCTAssertNil(WorkoutService.addWarmups(we, context: ctx))
+        let sets = we.sortedSets
+        XCTAssertEqual(sets.map(\.order), Array(0..<sets.count))
+        XCTAssertEqual(sets.prefix(3).map(\.type), [.warmup, .warmup, .warmup])
+        XCTAssertTrue(sets.dropFirst(3).allSatisfy { $0.type == .normal })
+        XCTAssertEqual(sets[0].targetReps, 10)
+        XCTAssertNotNil(WorkoutService.addWarmups(we, context: ctx), "second call is refused")
+    }
+
+    func testWarmupsNeedAWeight() {
+        let w = WorkoutService.start(context: ctx, routine: nil)
+        let e = Exercise(name: "New", primary: [.chest]); ctx.insert(e)
+        XCTAssertNotNil(WorkoutService.addWarmups(WorkoutService.addExercise(w, exercise: e, context: ctx), context: ctx))
     }
 }

@@ -60,6 +60,7 @@ enum WorkoutService {
                 we.sets.append(s)
             }
             refreshPrevious(we, pool: pool)
+            applyRecommendation(we, pool: pool, context: context)
         }
         try? context.save()
         return w
@@ -78,7 +79,9 @@ enum WorkoutService {
             context.insert(s)
             we.sets.append(s)
         }
-        refreshPrevious(we, pool: completed(context: context))
+        let pool = completed(context: context)
+        refreshPrevious(we, pool: pool)
+        applyRecommendation(we, pool: pool, context: context)
         try? context.save()
         return we
     }
@@ -99,6 +102,7 @@ enum WorkoutService {
         let last = we.sortedSets.last
         let s = WorkoutSet(order: we.sets.count, type: last?.type ?? .normal)
         s.targetReps = last?.targetReps
+        s.targetWeight = last?.targetWeight
         context.insert(s)
         we.sets.append(s)
         refreshPrevious(we, pool: completed(context: context))
@@ -127,6 +131,62 @@ enum WorkoutService {
             s.previousWeight = p?.weight
             s.previousReps = p?.reps
         }
+    }
+
+    // MARK: Progression
+
+    /// Settings row, or defaults when none is stored yet (nothing is inserted).
+    static func settings(context: ModelContext) -> AppSettings {
+        (try? context.fetch(FetchDescriptor<AppSettings>()))?.first ?? AppSettings()
+    }
+
+    static func isLowerBody(_ exerciseID: UUID, context: ModelContext) -> Bool {
+        let d = FetchDescriptor<Exercise>(predicate: #Predicate { $0.id == exerciseID })
+        return (try? context.fetch(d))?.first?.isLowerBody ?? false
+    }
+
+    /// Next target for an exercise from its completed sessions, or nil with no data or when switched off.
+    static func recommendation(exerciseID: UUID, pool: [Workout], excluding: Workout?, context: ModelContext) -> Recommendation? {
+        let s = settings(context: context)
+        guard s.recommendationsEnabled else { return nil }
+        let hist = history(for: exerciseID, in: pool, excluding: excluding)
+        return ProgressionEngine.recommend(history: hist, config: s.progressionConfig(lowerBody: isLowerBody(exerciseID, context: context)))
+    }
+
+    static func recommendation(for we: WorkoutExercise, context: ModelContext) -> Recommendation? {
+        recommendation(exerciseID: we.exerciseID, pool: completed(context: context), excluding: we.workout, context: context)
+    }
+
+    /// Writes the suggested weight and reps onto the unfinished working sets. Actual values are never filled in.
+    static func applyRecommendation(_ we: WorkoutExercise, pool: [Workout], context: ModelContext) {
+        guard let rec = recommendation(exerciseID: we.exerciseID, pool: pool, excluding: we.workout, context: context) else { return }
+        for s in we.sets where !s.isCompleted && s.type.isWorking {
+            s.targetWeight = rec.weight
+            s.targetReps = rec.reps
+        }
+    }
+
+    /// Inserts warm-up sets before the working sets, based on the first working set's target weight.
+    /// Returns a message when nothing was added.
+    @discardableResult
+    static func addWarmups(_ we: WorkoutExercise, context: ModelContext) -> String? {
+        guard !we.sets.contains(where: { $0.type == .warmup }) else { return "Warm-up sets are already there." }
+        guard let working = we.sortedSets.first(where: { $0.type.isWorking }),
+              let weight = working.targetWeight ?? working.previousWeight, weight > 0 else {
+            return "Warm-ups need a working weight. Do this exercise once first, or type a weight into a set."
+        }
+        let ws = WarmupCalculator.warmups(workingWeight: weight, minimumWeight: settings(context: context).barWeightKg)
+        guard !ws.isEmpty else { return "The working weight is too light to need warm-ups." }
+        for existing in we.sets { existing.order += ws.count }
+        for (i, x) in ws.enumerated() {
+            let s = WorkoutSet(order: i, type: .warmup)
+            s.targetWeight = x.weight; s.targetReps = x.reps
+            context.insert(s)
+            we.sets.append(s)
+        }
+        refreshPrevious(we, pool: completed(context: context))
+        try? context.save()
+        return nil
     }
 
     // MARK: Logging a set

@@ -26,6 +26,16 @@ struct ProfileView: View {
                         .card()
                     }
                     .buttonStyle(.plain)
+
+                    NavigationLink { SettingsView() } label: {
+                        HStack {
+                            Text("Settings").foregroundStyle(AppColor.textPrimary)
+                            Spacer()
+                            Image(systemName: "chevron.right").foregroundStyle(AppColor.textTertiary)
+                        }
+                        .card()
+                    }
+                    .buttonStyle(.plain)
                 }
                 .padding(Spacing.l)
             }

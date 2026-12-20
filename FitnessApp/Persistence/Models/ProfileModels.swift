@@ -1,5 +1,6 @@
 import Foundation
 import SwiftData
+import FitnessCore
 
 @Model
 final class UserProfile {
@@ -60,5 +61,12 @@ final class AppSettings {
         barWeightKg = 20
         restSeconds = 90
         didSeed = false
+    }
+}
+
+extension AppSettings {
+    func progressionConfig(lowerBody: Bool) -> ProgressionConfig {
+        ProgressionConfig(repMin: repMin, repMax: repMax,
+                          increment: lowerBody ? lowerBodyIncrementKg : upperBodyIncrementKg)
     }
 }
