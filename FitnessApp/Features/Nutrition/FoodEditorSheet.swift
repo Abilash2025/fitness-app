@@ -49,7 +49,7 @@ struct FoodEditorSheet: View {
                 } header: { Text("Optional") } footer: {
                     Text("Lets you log this food in pieces or servings as well as grams.")
                 }
-                ForEach(problems, id: \.self) { Section { Text($0).foregroundStyle(AppColor.danger) } }
+                ForEach(problems, id: \.self) { problem in Section { Text(problem).foregroundStyle(AppColor.danger) } }
             }
             .scrollContentBackground(.hidden)
             .appBackground()

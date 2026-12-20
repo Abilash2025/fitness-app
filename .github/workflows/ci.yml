@@ -36,6 +36,9 @@ jobs:
           xcodebuild test -project FitnessApp.xcodeproj -scheme FitnessApp \
             -destination "platform=iOS Simulator,name=${{ steps.sim.outputs.name }}" \
             CODE_SIGNING_ALLOWED=NO | tee build.log | tail -n 80
+      - name: Show compiler errors
+        if: failure()
+        run: grep -E "error:|Assertion|XCTAssert" build.log | head -40 || true
       - name: Build unsigned IPA for sideloading
         run: |
           set -o pipefail
