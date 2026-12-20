@@ -79,3 +79,11 @@ public enum NutritionCalculator {
         return min(consumed / target, 1)
     }
 }
+
+public extension NutritionCalculator {
+    /// Units a food can be logged in: its own unit plus anything that can be related to it
+    /// (same family, or pieces/servings when grams per piece or serving are known).
+    static func availableUnits(for basis: FoodBasis) -> [FoodUnit] {
+        FoodUnit.allCases.filter { (try? nutrition(for: basis, quantity: 1, unit: $0)) != nil }
+    }
+}
