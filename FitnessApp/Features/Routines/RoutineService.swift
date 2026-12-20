@@ -18,6 +18,8 @@ enum RoutineService {
 
     @discardableResult
     static func addExercise(_ routine: WorkoutRoutine, exercise: Exercise, context: ModelContext) -> RoutineExercise {
+        // An exercise can only be in a routine once; repeated taps return the existing entry.
+        if let existing = routine.exercises.first(where: { $0.exerciseID == exercise.id }) { return existing }
         let re = RoutineExercise(order: routine.exercises.count, exerciseID: exercise.id, exerciseName: exercise.name)
         context.insert(re)
         routine.exercises.append(re)
@@ -35,6 +37,12 @@ enum RoutineService {
         context.delete(re)
         renumber(routine)
         try? context.save()
+    }
+
+    /// Removes the routine entry for a library exercise, if present.
+    static func removeExercise(_ routine: WorkoutRoutine, exercise: Exercise, context: ModelContext) {
+        guard let re = routine.exercises.first(where: { $0.exerciseID == exercise.id }) else { return }
+        removeExercise(routine, re, context: context)
     }
 
     /// Moves an exercise up (-1) or down (+1) in the routine.

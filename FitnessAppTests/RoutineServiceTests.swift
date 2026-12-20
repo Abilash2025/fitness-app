@@ -83,4 +83,28 @@ final class RoutineServiceTests: XCTestCase {
         ctx.delete(e); try ctx.save()
         XCTAssertEqual(r.sortedExercises.first?.exerciseName, "Gone")
     }
+
+    func testAddingSameExerciseTwiceKeepsOneEntry() {
+        let r = RoutineService.create(context: ctx, name: "R")
+        let e = exercise("Bench")
+        let first = RoutineService.addExercise(r, exercise: e, context: ctx)
+        let second = RoutineService.addExercise(r, exercise: e, context: ctx)
+        RoutineService.addExercise(r, exercise: e, context: ctx)
+        XCTAssertTrue(first === second)
+        XCTAssertEqual(r.exercises.count, 1)
+        XCTAssertEqual(try ctx.fetchCount(FetchDescriptor<RoutineSet>()), 3)
+    }
+
+    func testRemoveByLibraryExerciseThenReAdd() throws {
+        let r = RoutineService.create(context: ctx, name: "R")
+        let a = exercise("A"), b = exercise("B")
+        RoutineService.addExercise(r, exercise: a, context: ctx)
+        RoutineService.addExercise(r, exercise: b, context: ctx)
+        RoutineService.removeExercise(r, exercise: a, context: ctx)
+        XCTAssertEqual(r.sortedExercises.map(\.exerciseName), ["B"])
+        XCTAssertEqual(r.sortedExercises.first?.order, 0)
+        RoutineService.removeExercise(r, exercise: a, context: ctx)   // not present: no-op
+        RoutineService.addExercise(r, exercise: a, context: ctx)
+        XCTAssertEqual(r.sortedExercises.map(\.exerciseName), ["B", "A"])
+    }
 }

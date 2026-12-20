@@ -10,7 +10,9 @@ struct RoutineEditorView: View {
     var body: some View {
         List {
             Section("Routine") {
-                TextField("Name", text: $routine.name)
+                TextField("Routine name", text: $routine.name, axis: .vertical)
+                    .font(AppFont.heading)
+                    .lineLimit(1...3)
                 TextField("Notes", text: $routine.notes, axis: .vertical).lineLimit(1...4)
             }
             .listRowBackground(AppColor.surface)
@@ -91,17 +93,25 @@ struct ExercisePickerSheet: View {
     var body: some View {
         NavigationStack {
             List(filtered) { e in
-                Button {
-                    RoutineService.addExercise(routine, exercise: e, context: context)
-                } label: {
-                    HStack {
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text(e.name).foregroundStyle(AppColor.textPrimary)
-                            Text(e.primaryMuscles.map(\.displayName).joined(separator: ", "))
-                                .font(AppFont.caption).foregroundStyle(AppColor.textSecondary)
+                HStack {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(e.name).foregroundStyle(AppColor.textPrimary)
+                        Text(e.primaryMuscles.map(\.displayName).joined(separator: ", "))
+                            .font(AppFont.caption).foregroundStyle(AppColor.textSecondary)
+                    }
+                    Spacer()
+                    if addedIDs.contains(e.id) {
+                        Button { RoutineService.removeExercise(routine, exercise: e, context: context) } label: {
+                            Image(systemName: "minus.circle.fill").font(.system(size: 26)).foregroundStyle(AppColor.danger)
                         }
-                        Spacer()
-                        if addedIDs.contains(e.id) { Image(systemName: "checkmark").foregroundStyle(AppColor.accentPrimary) }
+                        .buttonStyle(.borderless)
+                        .accessibilityLabel("Remove \(e.name)")
+                    } else {
+                        Button { RoutineService.addExercise(routine, exercise: e, context: context) } label: {
+                            Image(systemName: "plus.circle.fill").font(.system(size: 26)).foregroundStyle(AppColor.accentPrimary)
+                        }
+                        .buttonStyle(.borderless)
+                        .accessibilityLabel("Add \(e.name)")
                     }
                 }
                 .listRowBackground(AppColor.surface)

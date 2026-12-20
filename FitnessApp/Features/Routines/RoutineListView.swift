@@ -4,8 +4,6 @@ import SwiftData
 struct RoutineListView: View {
     @Environment(\.modelContext) private var context
     @Query(sort: \WorkoutRoutine.createdAt, order: .reverse) private var routines: [WorkoutRoutine]
-    @State private var newName = ""
-    @State private var showNew = false
     @State private var created: WorkoutRoutine?
 
     var body: some View {
@@ -37,13 +35,8 @@ struct RoutineListView: View {
         .navigationTitle("Routines")
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {
-                Button { newName = ""; showNew = true } label: { Image(systemName: "plus") }
+                Button { created = RoutineService.create(context: context, name: "") } label: { Image(systemName: "plus") }
             }
-        }
-        .alert("New routine", isPresented: $showNew) {
-            TextField("Name", text: $newName)
-            Button("Create") { created = RoutineService.create(context: context, name: newName) }
-            Button("Cancel", role: .cancel) {}
         }
         .navigationDestination(item: $created) { RoutineEditorView(routine: $0) }
     }
