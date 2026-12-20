@@ -11,16 +11,6 @@ jobs:
     runs-on: macos-15
     steps:
       - uses: actions/checkout@v4
-      - name: TEMP probe USDA API request format
-        run: |
-          B="https://api.nal.usda.gov/fdc/v1"
-          p() { echo "== $1"; shift; curl -s -m 20 -D - -w "\nHTTP %{http_code}\n" "$@" | grep -iE "^HTTP|ratelimit|content-type|^\{|error|message|fdcId|totalHits" | cut -c1-220 | head -8; }
-          p "GET food by id" "$B/food/170567?api_key=DEMO_KEY"
-          p "GET foods/list" "$B/foods/list?pageSize=2&api_key=DEMO_KEY"
-          p "POST search json" -X POST -H "Content-Type: application/json" -d '{"query":"chicken","pageSize":3}' "$B/foods/search?api_key=DEMO_KEY"
-          p "GET search with Accept json" -H "Accept: application/json" "$B/foods/search?query=chicken&api_key=DEMO_KEY"
-          p "GET search browser UA" -A "Mozilla/5.0" "$B/foods/search?query=chicken&api_key=DEMO_KEY"
-          p "GET search 'cheese'" "$B/foods/search?query=cheese&api_key=DEMO_KEY"
       - name: swift test
         working-directory: Packages/FitnessCore
         run: swift test
