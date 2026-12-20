@@ -13,16 +13,14 @@ jobs:
       - uses: actions/checkout@v4
       - name: TEMP probe USDA API request format
         run: |
-          B="https://api.nal.usda.gov/fdc/v1/foods/search"
-          p() { echo "== $1"; shift; curl -s -m 20 -w "\nHTTP %{http_code}\n" "$@" | cut -c1-200 | tail -3; }
-          p "query only + key in URL" "$B?query=chicken&api_key=DEMO_KEY"
-          p "query + pageSize=5 + key in URL" "$B?query=chicken&pageSize=5&api_key=DEMO_KEY"
-          p "query + header key only" -H "X-Api-Key: DEMO_KEY" "$B?query=chicken"
-          p "dataType=Foundation only" "$B?query=chicken&dataType=Foundation&api_key=DEMO_KEY"
-          p "dataType=Foundation,SR%20Legacy" "$B?query=chicken&dataType=Foundation,SR%20Legacy&api_key=DEMO_KEY"
-          p "dataType=Foundation,Branded" "$B?query=chicken&dataType=Foundation,Branded&api_key=DEMO_KEY"
-          p "pageSize=25" "$B?query=chicken&pageSize=25&api_key=DEMO_KEY"
-          p "bad key in URL" "$B?query=chicken&api_key=not-a-real-key"
+          B="https://api.nal.usda.gov/fdc/v1"
+          p() { echo "== $1"; shift; curl -s -m 20 -D - -w "\nHTTP %{http_code}\n" "$@" | grep -iE "^HTTP|ratelimit|content-type|^\{|error|message|fdcId|totalHits" | cut -c1-220 | head -8; }
+          p "GET food by id" "$B/food/170567?api_key=DEMO_KEY"
+          p "GET foods/list" "$B/foods/list?pageSize=2&api_key=DEMO_KEY"
+          p "POST search json" -X POST -H "Content-Type: application/json" -d '{"query":"chicken","pageSize":3}' "$B/foods/search?api_key=DEMO_KEY"
+          p "GET search with Accept json" -H "Accept: application/json" "$B/foods/search?query=chicken&api_key=DEMO_KEY"
+          p "GET search browser UA" -A "Mozilla/5.0" "$B/foods/search?query=chicken&api_key=DEMO_KEY"
+          p "GET search 'cheese'" "$B/foods/search?query=cheese&api_key=DEMO_KEY"
       - name: swift test
         working-directory: Packages/FitnessCore
         run: swift test
