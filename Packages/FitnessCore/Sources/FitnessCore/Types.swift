@@ -17,9 +17,14 @@ public enum SetType: String, Codable, CaseIterable, Sendable {
 }
 
 public enum MealType: String, Codable, CaseIterable, Sendable {
-    case breakfast, lunch, dinner, snacks
+    case preWorkout, breakfast, lunch, dinner, snacks
 
-    public var displayName: String { rawValue.capitalized }
+    public var displayName: String {
+        switch self {
+        case .preWorkout: return "Pre-workout"
+        default: return rawValue.capitalized
+        }
+    }
 }
 
 public enum MuscleGroup: String, Codable, CaseIterable, Sendable {

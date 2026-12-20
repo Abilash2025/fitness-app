@@ -8,26 +8,40 @@ struct WorkoutHistoryView: View {
     private var workouts: [Workout]
 
     var body: some View {
-        List {
-            if workouts.isEmpty {
-                Text("No finished workouts yet.").foregroundStyle(AppColor.textSecondary).listRowBackground(Color.clear)
-            }
-            ForEach(workouts) { w in
-                NavigationLink { WorkoutDetailView(workout: w) } label: {
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text(w.name).foregroundStyle(AppColor.textPrimary)
-                        Text("\(w.startedAt.formatted(date: .abbreviated, time: .shortened)) · \(WorkoutTimer.format(w.timer.elapsed(at: .now))) · \(Int(volume(w))) kg")
-                            .font(AppFont.caption).foregroundStyle(AppColor.textSecondary)
+        ScrollView {
+            VStack(alignment: .leading, spacing: Spacing.s) {
+                HStack {
+                    Text("Finished workouts").font(AppFont.heading).foregroundStyle(AppColor.textPrimary)
+                    Spacer()
+                    Text("\(workouts.count) total").font(AppFont.caption).foregroundStyle(AppColor.textSecondary)
+                }
+                if workouts.isEmpty {
+                    Text("No finished workouts yet.").font(AppFont.body).foregroundStyle(AppColor.textSecondary)
+                }
+                ForEach(workouts) { w in
+                    NavigationLink { WorkoutDetailView(workout: w) } label: {
+                        HStack {
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text(w.name).foregroundStyle(AppColor.textPrimary).lineLimit(1)
+                                Text("\(w.startedAt.formatted(date: .abbreviated, time: .shortened)) · \(WorkoutTimer.format(w.timer.elapsed(at: .now)))")
+                                    .font(AppFont.caption).foregroundStyle(AppColor.textSecondary)
+                            }
+                            Spacer()
+                            Text("\(Int(volume(w).rounded())) kg").font(AppFont.number(16)).foregroundStyle(AppColor.textPrimary)
+                        }
+                        .padding(.vertical, Spacing.xs)
+                        .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .swipeToDelete {
+                        context.delete(w)
+                        try? context.save()
                     }
                 }
             }
-            .onDelete { idx in
-                for i in idx { context.delete(workouts[i]) }
-                try? context.save()
-            }
-            .listRowBackground(AppColor.surface)
+            .card()
+            .padding(Spacing.l)
         }
-        .scrollContentBackground(.hidden)
         .appBackground()
         .navigationTitle("History")
     }

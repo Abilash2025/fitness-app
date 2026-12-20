@@ -17,6 +17,7 @@ struct SettingsView: View {
 private struct Form2: View {
     @Environment(\.modelContext) private var context
     @Bindable var settings: AppSettings
+    @AppStorage("fdcApiKey") private var fdcKey = ""
 
     var body: some View {
         Form {
@@ -34,6 +35,11 @@ private struct Form2: View {
             Section("Warm-ups") {
                 Toggle("Offer warm-up sets", isOn: $settings.warmupSuggestionsEnabled)
                 Stepper("Empty bar: \(g(settings.barWeightKg)) kg", value: $settings.barWeightKg, in: 0...30, step: 2.5)
+            }
+            Section {
+                TextField("API key (optional)", text: $fdcKey).textInputAutocapitalization(.never).autocorrectionDisabled()
+            } header: { Text("USDA FoodData Central") } footer: {
+                Text("Food search works without a key but is limited. A free key from fdc.nal.usda.gov/api-key-signup.html removes most limits. It is stored only on this phone.")
             }
             Section("Rest timer") {
                 Stepper("Rest: \(settings.restSeconds) s", value: $settings.restSeconds, in: 15...600, step: 15)

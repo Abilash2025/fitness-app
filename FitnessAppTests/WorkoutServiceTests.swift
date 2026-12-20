@@ -70,6 +70,15 @@ final class WorkoutServiceTests: XCTestCase {
         XCTAssertEqual(sets[0].weight, 60); XCTAssertEqual(sets[0].reps, 10)
     }
 
+    func testEmptyWorkoutHasNoLoggedSets() {
+        let (r, _) = makeRoutine()
+        let w = WorkoutService.start(context: ctx, routine: r)
+        XCTAssertFalse(WorkoutService.hasLoggedSets(w))
+        let s = w.sortedExercises[0].sortedSets[0]
+        XCTAssertNil(WorkoutService.complete(s, weightText: "50", repsText: "8", context: ctx))
+        XCTAssertTrue(WorkoutService.hasLoggedSets(w))
+    }
+
     func testFinishDropsUntickedSetsAndSummarises() {
         let (r, _) = makeRoutine()
         let w = WorkoutService.start(context: ctx, routine: r)

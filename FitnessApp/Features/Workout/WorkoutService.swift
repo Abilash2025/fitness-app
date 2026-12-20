@@ -268,6 +268,11 @@ enum WorkoutService {
     // MARK: Finish and discard
 
     /// Ends the workout. Sets that were never ticked are dropped, as are exercises left with none.
+    /// True when at least one set has been ticked. A workout without one is never saved.
+    static func hasLoggedSets(_ w: Workout) -> Bool {
+        w.exercises.contains { $0.sets.contains { $0.isCompleted } }
+    }
+
     static func finish(_ w: Workout, context: ModelContext, now: Date = .now) -> WorkoutSummary {
         var timer = w.timer
         timer.finish(at: now)
