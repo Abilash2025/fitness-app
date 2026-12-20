@@ -5,7 +5,7 @@ struct RootTabView: View {
         TabView {
             DashboardView()
                 .tabItem { Label("Home", systemImage: "house") }
-            PlaceholderScreen(title: "Workout", milestone: "Routines and tracking arrive in Milestones 4 and 5")
+            WorkoutHomeView()
                 .tabItem { Label("Workout", systemImage: "dumbbell") }
             PlaceholderScreen(title: "Nutrition", milestone: "Arrives in Milestone 7")
                 .tabItem { Label("Nutrition", systemImage: "fork.knife") }
