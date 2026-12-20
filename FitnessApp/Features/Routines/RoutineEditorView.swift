@@ -75,14 +75,23 @@ private struct SetRow: View {
     }
 }
 
-/// Searchable exercise list with a + / - toggle per row. Used for routines and for active workouts.
+/// Exercise list in the same style as the food list: search bar with a filter, All / Recent / Custom tabs,
+/// and a + / - button on each row. Used for routines and for active workouts.
 struct ExercisePickerSheet: View {
     @Environment(\.dismiss) private var dismiss
     @Query(sort: \Exercise.name) private var exercises: [Exercise]
+    @Query(filter: #Predicate<Workout> { $0.statusRaw == "completed" }, sort: \Workout.startedAt, order: .reverse)
+    private var finished: [Workout]
     let isAdded: (Exercise) -> Bool
     let add: (Exercise) -> Void
     let remove: (Exercise) -> Void
+
+    private enum Tab: String, CaseIterable, Identifiable { case all = "All", recent = "Recent", custom = "Custom"
+        var id: String { rawValue } }
+
+    @State private var tab: Tab = .all
     @State private var query = ""
+    @State private var muscle: MuscleGroup?
     @State private var refresh = 0   // forces rows to re-evaluate isAdded after a tap
 
     init(routine: WorkoutRoutine, context: ModelContext) {
@@ -97,46 +106,116 @@ struct ExercisePickerSheet: View {
         remove = { e in WorkoutService.removeExercise(workout, exercise: e, context: context) }
     }
 
-    private var filtered: [Exercise] {
-        exercises.filter {
+    /// Exercise ids from your finished workouts, most recently used first.
+    private var recentOrder: [UUID] {
+        var seen = Set<UUID>(), order: [UUID] = []
+        for w in finished { for we in w.exercises where seen.insert(we.exerciseID).inserted { order.append(we.exerciseID) } }
+        return order
+    }
+
+    private var shown: [Exercise] {
+        var list = exercises.filter {
             ExerciseSearch.matches(name: $0.name, primary: $0.primaryMuscles, secondary: $0.secondaryMuscles,
-                                   equipment: $0.equipment, query: query, muscle: nil, equipmentFilter: nil)
+                                   equipment: $0.equipment, query: query, muscle: muscle, equipmentFilter: nil)
         }
+        switch tab {
+        case .all: break
+        case .custom: list = list.filter(\.isCustom)
+        case .recent:
+            let rank = Dictionary(uniqueKeysWithValues: recentOrder.enumerated().map { ($1, $0) })
+            list = list.filter { rank[$0.id] != nil }.sorted { (rank[$0.id] ?? 0) < (rank[$1.id] ?? 0) }
+        }
+        return list
     }
 
     var body: some View {
         NavigationStack {
-            List(filtered) { e in
-                HStack {
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text(e.name).foregroundStyle(AppColor.textPrimary)
-                        Text(e.primaryMuscles.map(\.displayName).joined(separator: ", "))
-                            .font(AppFont.caption).foregroundStyle(AppColor.textSecondary)
-                    }
-                    Spacer()
-                    if isAdded(e) {
-                        Button { remove(e); refresh += 1 } label: {
-                            Image(systemName: "minus.circle.fill").font(.system(size: 26)).foregroundStyle(AppColor.danger)
-                        }
-                        .buttonStyle(.borderless)
-                        .accessibilityLabel("Remove \(e.name)")
-                    } else {
-                        Button { add(e); refresh += 1 } label: {
-                            Image(systemName: "plus.circle.fill").font(.system(size: 26)).foregroundStyle(AppColor.accentPrimary)
-                        }
-                        .buttonStyle(.borderless)
-                        .accessibilityLabel("Add \(e.name)")
+            VStack(spacing: 0) {
+                header
+                List {
+                    ForEach(shown) { e in row(e) }
+                    if shown.isEmpty {
+                        Text(tab == .recent ? "Exercises from your finished workouts show up here." : "No exercises found.")
+                            .foregroundStyle(AppColor.textSecondary).listRowBackground(Color.clear)
                     }
                 }
-                .id("\(e.id)-\(refresh)")
-                .listRowBackground(AppColor.surface)
+                .listStyle(.plain)
+                .scrollContentBackground(.hidden)
             }
-            .scrollContentBackground(.hidden)
             .appBackground()
-            .searchable(text: $query, prompt: "Search exercises")
-            .navigationTitle("Add exercises")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } } }
+            .navigationBarHidden(true)
         }
+    }
+
+    private var header: some View {
+        VStack(spacing: Spacing.m) {
+            HStack(spacing: Spacing.m) {
+                Button { dismiss() } label: {
+                    Image(systemName: "xmark").font(.system(size: 18, weight: .semibold)).foregroundStyle(AppColor.textPrimary)
+                }
+                .accessibilityLabel("Close")
+                HStack(spacing: Spacing.s) {
+                    Image(systemName: "magnifyingglass").foregroundStyle(AppColor.textSecondary)
+                    TextField("Search all exercises…", text: $query)
+                        .textInputAutocapitalization(.never).autocorrectionDisabled()
+                        .foregroundStyle(AppColor.textPrimary)
+                    Menu {
+                        Picker("Muscle", selection: $muscle) {
+                            Text("All muscles").tag(MuscleGroup?.none)
+                            ForEach(MuscleGroup.allCases, id: \.self) { Text($0.displayName).tag(MuscleGroup?.some($0)) }
+                        }
+                    } label: {
+                        Image(systemName: "line.3.horizontal.decrease.circle")
+                            .font(.system(size: 22))
+                            .foregroundStyle(muscle == nil ? AppColor.textSecondary : AppColor.accentEnergy)
+                    }
+                    .accessibilityLabel("Filter by muscle")
+                }
+                .padding(.horizontal, Spacing.m).padding(.vertical, 10)
+                .background(AppColor.surfaceRaised, in: Capsule())
+            }
+            HStack(spacing: 0) {
+                ForEach(Tab.allCases) { t in
+                    Button { tab = t } label: {
+                        Text(t.rawValue).font(.system(size: 16, weight: .semibold))
+                            .foregroundStyle(tab == t ? AppColor.background : AppColor.textPrimary)
+                            .frame(maxWidth: .infinity).padding(.vertical, 9)
+                            .background(tab == t ? AppColor.textPrimary : .clear, in: Capsule())
+                    }
+                }
+            }
+            .padding(3)
+            .background(AppColor.surface, in: Capsule())
+        }
+        .padding(.horizontal, Spacing.l).padding(.vertical, Spacing.m)
+    }
+
+    private func row(_ e: Exercise) -> some View {
+        HStack(spacing: Spacing.m) {
+            VStack(alignment: .leading, spacing: 2) {
+                Text(e.name).font(.system(size: 17, weight: .semibold)).foregroundStyle(AppColor.textPrimary)
+                    .multilineTextAlignment(.leading)
+                Text(([e.primaryMuscles.map(\.displayName).joined(separator: ", "), e.equipment]).filter { !$0.isEmpty }.joined(separator: " · "))
+                    .font(.system(size: 15)).foregroundStyle(AppColor.textSecondary)
+            }
+            Spacer(minLength: Spacing.s)
+            if isAdded(e) {
+                Button { remove(e); refresh += 1 } label: {
+                    Image(systemName: "minus.circle.fill").font(.system(size: 28)).foregroundStyle(AppColor.danger)
+                }
+                .buttonStyle(.borderless)
+                .accessibilityLabel("Remove \(e.name)")
+            } else {
+                Button { add(e); refresh += 1 } label: {
+                    Image(systemName: "plus.circle.fill").font(.system(size: 28)).foregroundStyle(AppColor.accentPrimary)
+                }
+                .buttonStyle(.borderless)
+                .accessibilityLabel("Add \(e.name)")
+            }
+        }
+        .padding(.vertical, 4)
+        .id("\(e.id)-\(refresh)")
+        .listRowBackground(Color.clear)
+        .listRowSeparatorTint(AppColor.border)
     }
 }

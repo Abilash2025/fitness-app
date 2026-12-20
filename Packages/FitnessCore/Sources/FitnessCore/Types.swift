@@ -17,7 +17,7 @@ public enum SetType: String, Codable, CaseIterable, Sendable {
 }
 
 public enum MealType: String, Codable, CaseIterable, Sendable {
-    case breakfast, preWorkout, lunch, dinner, snacks
+    case preWorkout, breakfast, lunch, dinner, snacks
 
     public var displayName: String {
         switch self {

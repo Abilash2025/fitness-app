@@ -58,7 +58,7 @@ final class FoodDataCentralTests: XCTestCase {
 
     func testMealTypes() {
         XCTAssertEqual(MealType.preWorkout.displayName, "Pre-workout")
-        XCTAssertEqual(MealType.allCases.map(\.rawValue), ["breakfast", "preWorkout", "lunch", "dinner", "snacks"])
+        XCTAssertEqual(MealType.allCases.map(\.rawValue), ["preWorkout", "breakfast", "lunch", "dinner", "snacks"])
         XCTAssertEqual(MealType(rawValue: "snacks"), .snacks, "existing saved meals still decode")
     }
 

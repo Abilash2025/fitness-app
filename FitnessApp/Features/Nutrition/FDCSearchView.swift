@@ -11,6 +11,9 @@ enum FDCClient {
             case .rateLimited: return "USDA's request limit was reached. Try again in a while, or add your own free key in Profile > Settings."
             case .badKey(let m): return "USDA says the API key is not valid\(m.map { ": \($0)" } ?? ""). Check it in Profile > Settings."
             case .server(let c, let m):
+                if c == 400, m == "Invalid request. Please try again." {
+                    return "USDA's food service is answering every search with a generic error (400) right now. Your key is fine and the search request follows USDA's documentation, so this looks like a problem on USDA's side. Try again later. The starter list and your own foods still work."
+                }
                 return "USDA returned error \(c)\(m.map { ": \($0)" } ?? ""). This is not about your key. Try again later."
             case .offline: return "Couldn't reach USDA. Check your internet connection."
             case .unreadable: return "USDA sent a reply this app couldn't read."
