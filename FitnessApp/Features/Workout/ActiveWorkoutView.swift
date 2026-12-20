@@ -168,6 +168,7 @@ private struct ExerciseCard: View {
                         }
                     }
                 } label: { Image(systemName: "ellipsis.circle").foregroundStyle(AppColor.textSecondary) }
+                .accessibilityLabel("Exercise options")
             }
             HStack {
                 Text("SET").frame(width: 34, alignment: .leading)
@@ -237,6 +238,7 @@ private struct SetRow: View {
                         .frame(width: 40)
                 }
                 .accessibilityLabel(set.isCompleted ? "Mark set not done" : "Mark set done")
+                .sensoryFeedback(trigger: set.isCompleted) { _, done in done ? .success : nil }
             }
             if set.type != .normal {
                 Text(set.type.displayName).font(.system(size: 10)).foregroundStyle(AppColor.accentEnergy)

@@ -90,19 +90,6 @@ struct MacroBar: View {
     }
 }
 
-struct PlaceholderScreen: View {
-    let title: String
-    let milestone: String
-    var body: some View {
-        VStack(spacing: Spacing.s) {
-            Text(title).font(AppFont.title).foregroundStyle(AppColor.textPrimary)
-            Text(milestone).font(AppFont.body).foregroundStyle(AppColor.textSecondary)
-        }
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .appBackground()
-    }
-}
-
 /// Label above a text field with the app's input styling.
 struct LabeledField: View {
     let label: String

@@ -97,11 +97,11 @@ private struct OverviewSection: View {
     private var calendarCard: some View {
         VStack(spacing: Spacing.s) {
             HStack {
-                Button { shift(-1) } label: { Image(systemName: "chevron.left") }
+                Button { shift(-1) } label: { Image(systemName: "chevron.left") }.accessibilityLabel("Previous month")
                 Spacer()
                 Text(month, format: .dateTime.month(.wide).year()).font(AppFont.heading).foregroundStyle(AppColor.textPrimary)
                 Spacer()
-                Button { shift(1) } label: { Image(systemName: "chevron.right") }
+                Button { shift(1) } label: { Image(systemName: "chevron.right") }.accessibilityLabel("Next month")
             }
             .foregroundStyle(AppColor.textPrimary)
             let cells = monthCells()
