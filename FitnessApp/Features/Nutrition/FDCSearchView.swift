@@ -18,11 +18,30 @@ enum FDCClient {
         }
     }
 
+    /// Tries the documented GET form first. If USDA answers with anything other than success or a
+    /// key/limit problem, tries the documented POST form and reports both answers if both fail.
     static func search(_ query: String, apiKey: String) async throws -> [FDCFood] {
         guard let url = FoodDataCentral.searchURL(query: query, apiKey: apiKey) else { throw Failure.badQuery }
-        var request = URLRequest(url: url)
-        request.setValue("application/json", forHTTPHeaderField: "Accept")
-        request.timeoutInterval = 20
+        var get = URLRequest(url: url)
+        get.setValue("application/json", forHTTPHeaderField: "Accept")
+        get.timeoutInterval = 20
+        do { return try await perform(get) }
+        catch let Failure.server(code, message) where code == 400 || code == 404 || code == 405 {
+            guard let postURL = FoodDataCentral.postURL(apiKey: apiKey), let body = FoodDataCentral.postBody(query: query) else {
+                throw Failure.server(code, message)
+            }
+            var post = URLRequest(url: postURL)
+            post.httpMethod = "POST"
+            post.httpBody = body
+            post.setValue("application/json", forHTTPHeaderField: "Content-Type")
+            post.setValue("application/json", forHTTPHeaderField: "Accept")
+            post.timeoutInterval = 20
+            do { return try await perform(post) }
+            catch let Failure.server(code2, message2) { throw Failure.server(code2, message2 ?? message) }
+        }
+    }
+
+    private static func perform(_ request: URLRequest) async throws -> [FDCFood] {
         let data: Data, response: URLResponse
         do { (data, response) = try await URLSession.shared.data(for: request) } catch { throw Failure.offline }
         if let http = response as? HTTPURLResponse, http.statusCode != 200 {

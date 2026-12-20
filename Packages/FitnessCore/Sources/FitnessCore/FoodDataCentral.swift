@@ -29,6 +29,19 @@ public enum FoodDataCentral {
         return c?.url
     }
 
+    /// Fallback form of the same search (USDA documents both): POST with a JSON body.
+    public static func postURL(apiKey: String) -> URL? {
+        var c = URLComponents(string: "https://api.nal.usda.gov/fdc/v1/foods/search")
+        c?.queryItems = [URLQueryItem(name: "api_key", value: cleanKey(apiKey))]
+        return c?.url
+    }
+
+    public static func postBody(query: String, pageSize: Int = 40) -> Data? {
+        let q = query.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !q.isEmpty else { return nil }
+        return try? JSONSerialization.data(withJSONObject: ["query": q, "pageSize": pageSize] as [String: Any])
+    }
+
     /// Removes whitespace, line breaks and surrounding quotes that sneak in when a key is pasted.
     public static func cleanKey(_ raw: String) -> String {
         let t = raw.components(separatedBy: .whitespacesAndNewlines).joined()

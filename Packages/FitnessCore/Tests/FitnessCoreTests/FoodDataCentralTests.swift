@@ -46,6 +46,22 @@ final class FoodDataCentralTests: XCTestCase {
         XCTAssertNil(FoodDataCentral.searchURL(query: "  ", apiKey: "k"))
     }
 
+    func testPostFallbackRequest() throws {
+        let url = try XCTUnwrap(FoodDataCentral.postURL(apiKey: " k "))
+        XCTAssertEqual(url.absoluteString, "https://api.nal.usda.gov/fdc/v1/foods/search?api_key=k")
+        let body = try XCTUnwrap(FoodDataCentral.postBody(query: " peanut "))
+        let obj = try XCTUnwrap(JSONSerialization.jsonObject(with: body) as? [String: Any])
+        XCTAssertEqual(obj["query"] as? String, "peanut")
+        XCTAssertEqual(obj["pageSize"] as? Int, 40)
+        XCTAssertNil(FoodDataCentral.postBody(query: " "))
+    }
+
+    func testMealTypes() {
+        XCTAssertEqual(MealType.preWorkout.displayName, "Pre-workout")
+        XCTAssertEqual(MealType.allCases.map(\.rawValue), ["breakfast", "preWorkout", "lunch", "dinner", "snacks"])
+        XCTAssertEqual(MealType(rawValue: "snacks"), .snacks, "existing saved meals still decode")
+    }
+
     func testKeyCleaning() {
         XCTAssertEqual(FoodDataCentral.cleanKey(""), "DEMO_KEY")
         XCTAssertEqual(FoodDataCentral.cleanKey("  abc123\n"), "abc123")

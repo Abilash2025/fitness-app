@@ -87,4 +87,17 @@ final class NutritionServiceTests: XCTestCase {
         let e = try NutritionService.log(context: ctx, food: a, quantity: 150, unit: .gram, meal: .dinner)
         XCTAssertEqual(e.kcal, 309, accuracy: 0.001)
     }
+
+    func testPreWorkoutMealCountsInDayTotals() throws {
+        let f = rice()
+        let pre = try NutritionService.log(context: ctx, food: f, quantity: 100, unit: .gram, meal: .preWorkout)
+        let lunch = try NutritionService.log(context: ctx, food: f, quantity: 100, unit: .gram, meal: .lunch)
+        XCTAssertEqual(pre.mealType, .preWorkout)
+        XCTAssertEqual(NutritionService.totals([pre, lunch]).kcal, 260, accuracy: 0.001)
+        // an entry saved by an older version with an unknown meal name falls back safely
+        lunch.mealTypeRaw = "somethingOld"
+        XCTAssertEqual(lunch.mealType, .snacks)
+        try NutritionService.update(pre, quantity: 50, unit: .gram, meal: .breakfast, context: ctx)
+        XCTAssertEqual(pre.mealType, .breakfast)
+    }
 }
